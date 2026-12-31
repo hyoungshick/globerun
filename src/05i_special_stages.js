@@ -425,12 +425,16 @@
     // jump ramps. Each ring rings a little higher while the combo lasts.
     const RingRush = {
       rings: [], got: 0, combo: 0, comboT: 0, hearts: 0,
+      held: 0, spilt: [],
+      // Rings of the running chain are only in hand: every tenth ring in a row puts them away with BONUS on top,
+      // and so does letting the chain run out. A blow knocks what is in hand over the road (as in the 3D Sonic games).
+      BONUS: 2,
       subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
       introSound() { this._chime(0, 0.12); TourScope.later(() => this._chime(4, 0.12), 140, 'run'); TourScope.later(() => this._chime(7, 0.14), 280, 'run'); },
 
       setup() {
         this.cleanup();
-        this.got = 0; this.combo = 0; this.comboT = 0; this.hearts = app.hearts;
+        this.got = 0; this.combo = 0; this.comboT = 0; this.held = 0; this.hearts = app.hearts;
         // Big, thick, polished gold rings: a gold matcap (bright streaks like a studio-lit metal
         // toy, the same in any light and cheap on phones) plus a star glint that runs around each ring.
         const R = this.RING_R, TUBE = this.RING_TUBE;
@@ -604,7 +608,7 @@
         }
         let cc = document.getElementById('ringCombo');
         if (!cc) { cc = document.createElement('div'); cc.id = 'ringCombo'; document.body.appendChild(cc); }
-        cc.textContent = c > 1 ? `×${c}` : '💍 +1';
+        cc.textContent = surge ? `×${c} 💍+${this.BONUS}` : c > 1 ? `×${c}` : '💍 +1';
         cc.style.fontSize = `calc(var(--play-title) * ${(0.8 + Math.min(20, c) * 0.03).toFixed(2)})`;
         restartAnim(cc, 'go');
         FeelFX.vibrate(surge ? [25, 30, 45] : 14);
@@ -631,11 +635,46 @@
         app.px += fz * v; app.pz -= fx * v;
       },
 
+      // The rings in hand fly off the ride and bounce away over the road. The goal, once reached, stays reached.
+      _spill() {
+        const lost = Math.min(this.held, this.got - (this.reached ? this.goal : 0));
+        this.held = 0;
+        if (!(lost > 0)) return;
+        this.got -= lost;
+        this._scatter(lost);
+      },
+      _scatter(lost) {
+        const mat = new THREE.MeshMatcapMaterial({ matcap: this._goldMatcap(), fog: false, toneMapped: false, transparent: true });
+        const geo = new THREE.TorusGeometry(0.55, 0.13, 8, 18);
+        for (let i = 0; i < lost; i++) {
+          const m = new THREE.Mesh(geo, mat), a = app.heading + (i / lost) * Math.PI * 2 + 0.3;
+          m.position.set(app.px, (app.py || 0) + 1.4, app.pz);
+          cityWorldGroup.add(m);
+          const out = 5 + (i % 3) * 2.2, carry = app.speed * 0.5;
+          this.spilt.push({ mesh: m, t: 0, vx: Math.sin(a) * out + Math.sin(app.heading) * carry, vz: Math.cos(a) * out + Math.cos(app.heading) * carry, vy: 8 + (i % 4) * 1.4 });
+        }
+        if (typeof SfxBank !== 'undefined') [0, 70, 150, 240].forEach((ms, i) => TourScope.later(() => SfxBank.play('coin_0', { gain: 0.4 - i * 0.07, rate: 0.8 - i * 0.08 }), ms, 'run'));
+      },
+      _roll(dt) {
+        if (!this.spilt.length) return;
+        for (const s of this.spilt) {
+          s.t += dt; s.vy -= 26 * dt;
+          const p = s.mesh.position;
+          p.x += s.vx * dt; p.z += s.vz * dt; p.y += s.vy * dt;
+          if (p.y < 0.55 && s.vy < 0) { p.y = 0.55; s.vy *= -0.6; s.vx *= 0.7; s.vz *= 0.7; }
+          s.mesh.rotation.y += dt * 9;
+          s.mesh.visible = s.t < 1.1 || Math.floor(s.t * 14) % 2 === 0;   // blinks before it is gone
+        }
+        if (this.spilt.every((s) => s.t > 1.7)) this._sweep();
+      },
+      _sweep() { if (this.spilt.length) retireCityObjects(this.spilt.map((s) => s.mesh), [this._mc]); this.spilt = []; },
+
       update(dt, running) {
         const now = performance.now() * 0.001;
-        if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
-        // a crash breaks the chain
-        if (app.hearts < this.hearts && this.combo) { this.combo = 0; this.comboT = 0; BonusRunner.setHud(this._hudHtml()); }
+        if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; this.held = 0; BonusRunner.setHud(this._hudHtml()); } }
+        // a crash breaks the chain and spills what is in hand
+        if (app.hearts < this.hearts && this.combo) { this._spill(); this.combo = 0; this.comboT = 0; BonusRunner.setHud(this._hudHtml()); }
+        this._roll(dt);
         this.hearts = app.hearts;
         if (running) this._draw(dt);
         for (const r of this.rings) {
@@ -696,6 +735,9 @@
           }
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
+          if (this.combo === 1) this.held = 0;
+          this.held++;
+          if (this.combo % 10 === 0) { this.got += this.BONUS; this.held = 0; }
           this._pickupFx(r);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
           if (!this.reached && this.got >= this.goal) {
@@ -704,7 +746,7 @@
             [0, 2, 4, 7].forEach((k, i) => TourScope.later(() => this._chime(k + 5, 0.13), i * 90, 'run'));
           }
           BonusRunner.setHud(this._hudHtml());
-          if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
+          if (this.rings.every((o) => o.got)) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
         }
       },
 
@@ -724,6 +766,7 @@
       cleanup() {
         // Retire all rings as a batch: they share a torus and the uncollected
         // rings share one material. The page-cached textures survive the run.
+        this._sweep();
         retireCityObjects(this.rings.map((r) => r.mesh), [this._mc, this._gt]);
         this.rings = [];
       }

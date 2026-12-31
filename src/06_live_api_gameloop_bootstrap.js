@@ -2277,7 +2277,7 @@
     //     Act 1 (0..2.8s): Villain Monster Rampage + English Announcer Briefing!
     //     Act 2 (2.8..4.35s): Camera Swoop to Your Rider + Signature Roar (`부르릉!`)!
     // =========================================================================
-    function enterBossIntroCutscene() {
+    function enterBossIntroCutscene(quiet) {   // quiet: straight on into the chase, so no alarm call
       const d = I18N[app.lang] || I18N.ko;
       globeGroup.visible = false;
       cityWorldGroup.visible = true;
@@ -2320,7 +2320,7 @@
 
       // Thrilling English Announcer Voiceover: "Alert! The city monster is on a rampage! Chase it down and smash it!"
       // Not for the final duel: it opens with its own standoff, not a city-monster alarm.
-      if (!(app.activeCity && app.activeCity.isFinal)) { SoundStudio.playVoiceClip('vo_monster_intro', 0.98); SoundStudio.playBossNitroSurge(); }
+      if (!quiet && !(app.activeCity && app.activeCity.isFinal)) { SoundStudio.playVoiceClip('vo_monster_intro', 0.98); SoundStudio.playBossNitroSurge(); }
     }
 
     // Compile every shader the stage can use (pooled sparks, flares, debris) before the chase, so the
@@ -3407,7 +3407,8 @@
       }
 
       if (app.mode === 'diving') {
-        const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
+        // A retry does not fly in again: the globe dive is for arriving.
+        const arrived = !app.diveStarted && (StageFlow.quickRetry || GlobeDive.update(rawDt, nowSec));
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
         if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
@@ -4136,7 +4137,16 @@
       }
 
       if (app.hyperWarpTimer > 0) {
+        const warpWas = app.hyperWarpTimer;
         app.hyperWarpTimer = Math.max(0, app.hyperWarpTimer - dt);
+        // The last second and a half counts itself out, three beats, each a glint and a falling tone: time to
+        // get back over a road before the ride can be hurt, or sink, again.
+        const beat = Math.ceil(app.hyperWarpTimer / 0.5);
+        if (beat < Math.ceil(warpWas / 0.5) && beat <= 3 && beat > 0) {
+          ScreenFlash.set(0.16, '#e879f9');
+          SfxBank.play('ui_select', { gain: 0.6, rate: 0.75 + beat * 0.2 });
+          FeelFX.vibrate(18);
+        }
         app.invulnTimer = Math.max(app.invulnTimer, 0.15);
         if (Math.random() < 0.90) {
           FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, app.py + 0.72, app.pz - Math.cos(app.heading) * 1.8, Math.random() > 0.5 ? 0xe879f9 : 0x38bdf8);

@@ -1315,8 +1315,8 @@
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
-        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
-        if (b.weaponCooldown <= 0.4 && !b._tell) {
+        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.6 s before the shot.
+        if (b.weaponCooldown <= 0.6 && !b._tell) {
           b._tell = true;
           FXPool.spawnGroundKick(b.x, 2.2, b.z, 4.5);
           FXPool.spawnBurst(b.x, 3.0, b.z, 0xfde047, 10);

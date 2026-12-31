@@ -288,6 +288,7 @@
     // ------------------------------------------------------------------------
     const StageFlow = {
       phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0, briefHold: false,
+      met: {},   // cities whose monster made its entrance in this tour (see rejoinChase)
       voiceT: {},
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
@@ -320,7 +321,7 @@
           this.quickRetry = false;
           this.beginCruise();
           if (app.activeCity && app.activeCity.isFinal) this.beginFinal(true);
-          else this.startRampage();
+          else this.rejoinChase();
           return;
         }
         if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
@@ -594,8 +595,26 @@
         return best;
       },
 
+      // A retry: the monster's entrance was seen already, so the ride is on the street and counting down
+      // the moment the city stands. A monster not met yet (a restart during the free ride) still gets it.
+      rejoinChase() {
+        const c = app.activeCity;
+        if (!c || !this.met[c.id]) { this.startRampage(); return; }
+        const cb = document.getElementById('cruiseBanner');
+        if (cb) cb.classList.add('hidden');
+        document.body.classList.remove('phase-cruise');
+        if (!this.placed) this._placeMonsterAhead();
+        world.boss = this.boss;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = true;
+        this.savedSpeed = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;   // rolling
+        this.phase = app.phase = 'intro'; this.t = 0;
+        enterBossIntroCutscene(true);
+        finishBossIntroAndStartChase();
+      },
+
       startRampage() {
         SfxBank.cancel(this);
+        if (app.activeCity) this.met[app.activeCity.id] = true;
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
@@ -859,7 +878,7 @@
           else if (hFrac >= 0.99 && tl >= app.stageMaxSec * 0.45) { key = 'win_perfect'; verdict = en ? 'FLAWLESS chase' : '완벽한 추격'; tone = 'perfect'; }
           else { key = 'win_solid'; verdict = en ? 'Clean takedown' : '깔끔한 제압'; tone = 'solid'; }
         } else if (kind === 'wreck') {
-          key = 'lose_wreck'; verdict = (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
+          key = 'lose_wreck'; verdict = hpPct <= 20 ? (en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`) : (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
         } else if (hpPct <= 20) {
           key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`; tone = 'near';
         } else if (hpPct <= 55) {
@@ -867,6 +886,9 @@
         } else {
           key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         }
+        // How far the last tries got (a notch on the bar), and a word when this one got further.
+        const c = app.activeCity, before = kind !== 'win' && c && !c.isTutorial ? RetryCushion.reach(c.id, hpPct) : null;
+        if (before !== null && hpPct > 20 && before - hpPct >= 3) { verdict = en ? `Your best try yet · ${hpPct}% left` : `지난번보다 더 깎았어요 · ${hpPct}% 남음`; tone = 'near'; }
         const box = document.getElementById('resDebrief');
         if (box) {
           box.classList.remove('hidden');
@@ -881,6 +903,8 @@
             hEl.textContent = s;
           }
           const bar = box.querySelector('[data-db-bossbar]'); if (bar) bar.style.width = `${hpPct}%`;
+          const notch = box.querySelector('[data-db-notch]');
+          if (notch) { notch.classList.toggle('hidden', before === null); if (before !== null) notch.style.left = `${Math.min(99, before)}%`; }
           const bt = box.querySelector('[data-db-boss]'); if (bt) bt.textContent = `${hpPct}%`;
           const tLbl = box.querySelector('[data-db-time-label]'); if (tLbl) tLbl.textContent = en ? 'TIME LEFT' : '남은 시간';
           const hLbl = box.querySelector('[data-db-hearts-label]'); if (hLbl) hLbl.textContent = en ? 'HEARTS' : '하트';

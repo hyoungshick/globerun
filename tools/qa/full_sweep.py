@@ -153,12 +153,12 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1200); shot(pg, '14_timeup')
     report['checks']['poster_after_timeup'] = wait_for(pg, "app.mode==='stageClear'", 30000)
     pg.wait_for_timeout(1500); shot(pg, '15_poster_timeup')
+    # A retry joins the chase at once: the count, with the monster on the road and no entrance scene before it.
+    pg.evaluate("() => { window.__entrances = 0; const f = StageFlow.startRampage; StageFlow.startRampage = function () { window.__entrances++; return f.apply(this, arguments); }; }")
     tap(pg, '#retryStageBtn')
-    report['checks']['retry_rampage'] = wait_for(pg, "app.mode==='bossIntro'", 60000)
-    pg.wait_for_timeout(1200)
+    report['checks']['retry_straight_in'] = wait_for(pg, "app.mode==='driving' && (app.phase==='countdown' || app.phase==='chase')", 60000) and pg.evaluate("window.__entrances === 0")
     report['checks']['retry_boss_visible'] = pg.evaluate("!!(world.boss && world.boss.mesh && world.boss.mesh.visible)")
-    shot(pg, '16_retry_rampage')
-    pg.evaluate('finishBossIntroAndStartChase()')
+    shot(pg, '16_retry')
     report['checks']['retry_chase'] = wait_for(pg, "app.phase==='chase'", 30000)
 
     # Hearts to zero

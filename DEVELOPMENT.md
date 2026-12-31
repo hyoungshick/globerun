@@ -152,7 +152,7 @@ flowchart TD
 - **본부 음성(`HQVoice`)**: `assets/voice/{key}_{n}.mp3`와 `manifest.json`. 기존 캐스터(남)와 코드라이버(여) 클립은 그대로 쓰고, 본부 관제(영국식 여성, 무전 필터)가 시간 경고, 거리, 피해, 결과를 맡습니다. 음성은 영어, 한국어 설정이면 자막만 한국어입니다. 우선순위 0(잡담), 1(일반), 2(반드시, 다른 음성을 끊음).
 - **음성 생성**: `tools/voice/lines.py`(대사 목록) → `python3 tools/voice/gen_voice.py [키 접두어]`. Kokoro TTS(sherpa-onnx `kokoro-multi-lang-v1_0`, 화자 21 `bf_emma`)로 만들고 SenseVoice 음성 인식으로 원문과 비교해 점수가 낮으면 속도를 바꿔 다시 만듭니다. 무전 필터와 라우드니스 정규화(-14 LUFS)는 ffmpeg로 처리합니다.
 - **긴장 연출(`TensionFX`)**: 남은 시간 30초부터 단계적으로 강해지고, 20초 이하, 하트 1개, 빈사 보스 근접 시 더 강해집니다. 심장박동(72→160 BPM)에 맞춰 화면 가장자리 붉은 맥동, 채도 감소, 색수차, FOV 펄스가 들어가고, 5초 이하는 화면 중앙에 큰 숫자를 띄웁니다.
-- **재도전**: 결과 화면의 ↻ 또는 비행 중 재도전은 `StageFlow.quickRetry`로 자유 주행과 경고를 건너뛰고 행패 컷신, 3-2-1로 바로 갑니다.
+- **재도전**: 결과 화면의 ↻ 또는 비행 중 재도전은 `StageFlow.quickRetry`로 지구본 강하, 자유 주행, 경고, 행패 컷신을 모두 건너뛰고 도시가 서는 즉시 3-2-1로 갑니다(`rejoinChase`, 약 2.2초; 전에는 약 10초). 이번 여정에서 아직 등장을 못 본 몬스터만 컷신을 보여 줍니다(`StageFlow.met`).
 - **결과 브리핑(`ResultBrief`)**: 승리는 남은 시간 6초 이하 `win_clutch`, 하트 30% 이하 `win_hurt`, 풀하트에 시간 45% 이상 `win_perfect`, 나머지 `win_solid`. 패배는 하트 0 `lose_wreck`, 보스 체력 20% 이하 `lose_near`, 55% 이하 `lose_mid`, 그 이상 `lose_far`. 승리 후에는 브리핑을 6.5초 보여 준 뒤 다음 도시로 자동 비행합니다.
 - **훈련(`TrainingRun`)**: `TUTORIAL_CITY`(실제 도시가 아닌 훈련장, `noOsm`, 추격 도시 목록에서 제외)에서 통영 거북선 몬스터를 표적으로 삼아 가속, 조향, 점프, 대시 표적 들이받기, 스킬 조합 다섯 단계를 진행합니다. 처음 START를 누르면 자동으로 시작하고 로비 🎓 버튼으로 다시 할 수 있습니다. 완료 여부는 `globerun_training_v1`.
 - **실제 지도 데이터**: 게임은 먼저 `assets/osm/{도시 id}.json`(같은 서버)을 읽고, 없을 때만 공용 Overpass 미러 여러 곳에 동시에 요청합니다(9초 제한). 공용 서버는 과부하나 고장이 잦아서, 도시를 추가하거나 옮기면 GitHub Actions의 **Bake OSM maps** 워크플로(`tools/osm/bake_osm.mjs`)를 실행해 지도를 새로 구워 커밋합니다. 데이터는 ODbL이며 타이틀 화면에 OpenStreetMap 출처를 표시합니다. 이 파일들은 서비스 워커 사전 캐시에서 빼고 처음 열 때 캐시합니다.
@@ -488,7 +488,7 @@ Until the first city is conquered:
 - **Dodge roll.** Double-tap a direction (`MountSkills.dodge`). It costs 10 BP and gives 0.4 s of immunity to shots, bubbles, sonic rings, bananas, oil and charges.
   - An attack passing through the roll is a perfect dodge (`onDodged`): 0.25 s slow motion, a gold flash, +25 BP, and a 1 s monster stun. No text is shown.
   - The old side dash and side ram are removed.
-  - Shots get a 0.4 s wind-up tell (ring plus chirp) so the roll can be timed.
+  - Shots get a 0.6 s wind-up tell (sparks plus chirp) so the roll can be timed.
 - **Tutorial.** The skill step is replaced by a dodge step. The practice monster starts with a full gauge and the callout "게이지 MAX면 대시로 기술". The voice key `tut_dodge` has no clip yet; it needs a Gemini recording.
 - **Monster kit (src/05p_monster_kit.js).**
   - Types: assault, speed, armor, trickster, each with its own HP, speed and weapon cadence.
@@ -1062,3 +1062,16 @@ About 40% of the 92 bug fixes merged in 2026 were about saved data: a damaged ma
 - On a phone held sideways the card is one low strip.
 - **START and DRIVE on the globe fly too** (owner, 2026-12-27): `flyIntoCity` sends the jet from the city last visited (`StageTransit.comesFrom`), with
   a card that only names the city. The first dive of a new tour, a retry and the training ground go straight in through `launchDiveIntoCity`.
+
+## Design principles pass (2027-01-01)
+
+From a list of twenty game design principles the owner picked out. Most were in the game already (one gauge for the dash and the roll, the combo clock, the retry cushion, telegraphed attacks, the item box without blanks, the pace line against the best run). These were missing:
+
+- **Back in at once.** See 재도전 in 4.6.1.
+- **So close.** The result card of a lost try has a white notch on the monster's health bar where the best of the tries before it got to (`RetryCushion.reach`, this tour only), and says so when this one got further. A wreck with 20% or less left says "so close" too.
+- **The dangerous line pays three times.** Brushing past a car coming the other way fills the gauge by three times the share of one going the same way. The safe lane pays as before.
+- **Rings in hand.** In Ring Rush the rings of the running chain are only in hand (`RingRush.held`). Every tenth in a row puts them away with two on top, letting the chain run out puts them away too, and a blow spills them over the road. A goal once reached stays reached.
+- **Hyper Warp counts itself out.** Its last 1.5 s are three beats (glint, falling tone, a tick in the hand), so the ride can get back over a road.
+- **Shots are announced 0.6 s ahead** (0.4 s before).
+
+Left out on purpose: three-card choices and item synergies (parts are bought for good in the star garage), a ghost car (the monster roams differently every run), a shrinking arena in the final (its balance is tight, and it would need its own pass), a two-second wait on the item box (it would cover the road in a chase).
