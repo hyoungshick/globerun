@@ -2124,12 +2124,18 @@
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
             ac.nearMissCooldown = 2.85;
             const isBike = app.mountId === 'bike';
+            const oncoming = (ac.speed || 0) > 4 && Math.cos(ac.mesh.rotation.y - app.heading) < -0.6;
             if (app.superDashTimer <= 0 && app.boostTimer <= 0 && !this.holdDashActive) {
-              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2) * (MountSkills.ghosting() ? 2 : 1));
+              // Brushing past a car coming the other way is the dangerous line, and pays three times as much.
+              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2) * (MountSkills.ghosting() ? 2 : 1) * (oncoming ? 3 : 1));
             }
             SoundStudio.playSlipstreamWhoosh();
             SoundStudio.playMaleCommentary('traffic', false);
-            FXPool.addFloatingText('💨 SLIPSTREAM!', '#7dd3fc');
+            if (oncoming) {
+              this.camFovKick = Math.max(this.camFovKick || 0, 5);
+              FeelFX.vibrate([14, 20, 22]);
+              FXPool.addFloatingText(app.lang === 'en' ? '⚡ CLOSE CALL!' : '⚡ 아슬아슬!', '#fde047');
+            } else FXPool.addFloatingText('💨 SLIPSTREAM!', '#7dd3fc');
           }
         }
 

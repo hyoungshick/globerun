@@ -1087,3 +1087,17 @@ test('a tree turns a ride aside, takes less speed than a wall and never a heart'
   assert.ok(o.wall.hearts > 0 && o.tree.hearts === 0, r);
   assert.ok(o.tree.side > 4 && o.wall.side < 0.5, 'square on, it slides round the trunk: ' + r);
 });
+
+for (const [label, yaw, speed, gain] of [['going the same way', 0, 15, 4.2], ['coming the other way', Math.PI, 15, 12.6], ['parked facing the ride', Math.PI, 0, 4.2]]) {
+  test('brushing past a car ' + label + ' pays ' + (gain > 5 ? 'three times as much' : 'the ordinary share'), () => {
+    const d = collisionFrame('traffic', false, 1000, `
+      world.items = []; app.mountId = 'car'; app.heading = 0; app.speed = 24; app.px = 0; app.pz = 0; app.py = 0; app.boostGauge = 20; app.hearts = 3;
+      PhysicsArena.vx = 0; PhysicsArena.vz = 24; PhysicsArena.impVx = PhysicsArena.impVz = 0; PhysicsArena.holdDashActive = false;
+      const car = world.aiCars[0]; car.speed = ${speed}; car.mesh.position.x = 4.6; car.mesh.position.z = 0; car.mesh.rotation.y = ${yaw}; car._box = { hw: 1.2, hl: 2.2 };
+      FXPool.addFloatingText = SoundStudio.playSlipstreamWhoosh = SoundStudio.playMaleCommentary = FeelFX.vibrate = silent;
+    `);
+    const r = d.run('({ gauge: app.boostGauge, hearts: app.hearts })');
+    assert.equal(r.hearts, 3);
+    assert.ok(Math.abs(r.gauge - 20 - gain) < 1e-6, 'gauge +' + (r.gauge - 20));
+  });
+}

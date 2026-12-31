@@ -1939,3 +1939,30 @@ test('training durability: standby cannot replay a buffered lesson over the new 
   assert.equal(disk.has('globerun_coach_v1'), false);
   assert.equal(b.run('CoachTutorial.shouldRun()'), true);
 });
+
+test('a retry joins the chase at once; a monster not met yet still makes its entrance', () => {
+  const d = setup();
+  const out = JSON.parse(d.run(`(() => {
+    const log = [], id = GLOBE_CITIES[0].id;
+    const c = document.getElementById('cruiseBanner');
+    app.activeCity = GLOBE_CITIES[0]; app.mountId = 'car'; app.mode = 'driving';
+    StageFlow.boss = { mesh: { visible: false } }; StageFlow.placed = true; StageFlow.met = {};
+    enterBossIntroCutscene = (quiet) => { log.push(quiet ? 'straight in' : 'entrance'); };
+    finishBossIntroAndStartChase = () => { log.push('go'); };
+    StageFlow.rejoinChase(); StageFlow.rejoinChase();
+    const seen = StageFlow.boss.mesh.visible, held = world.boss === StageFlow.boss;
+    TourScope.newTour();
+    return JSON.stringify({ log, seen, held, met: StageFlow.met[id] || false });
+  })()`));
+  assert.deepEqual(out.log, ['entrance', 'straight in', 'go']);
+  assert.ok(out.seen && out.held);
+  assert.equal(out.met, false, 'a new tour introduces the monsters again');
+});
+
+test('a lost try is measured against the best of the tries before it, in this tour only', () => {
+  const d = setup();
+  const r = JSON.parse(d.run(`(() => { const id = GLOBE_CITIES[0].id; RetryCushion.best = {};
+    const a = [RetryCushion.reach(id, 60), RetryCushion.reach(id, 35), RetryCushion.reach(id, 50), RetryCushion.reach(id, 20)];
+    RetryCushion.won(id); a.push(RetryCushion.reach(id, 70)); TourScope.newTour(); a.push(RetryCushion.reach(id, 10)); return JSON.stringify(a); })()`));
+  assert.deepEqual(r, [null, 60, 35, 35, null, null]);
+});

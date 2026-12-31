@@ -255,7 +255,14 @@
     const RetryCushion = {
       streak: {},   // loss streaks of this tour only: cleared on a new tour (TourScope.onReset below)
       lost(id) { if (id) this.streak[id] = Math.min(3, (this.streak[id] || 0) + 1); },
-      won(id) { if (id) delete this.streak[id]; },
+      won(id) { if (id) { delete this.streak[id]; delete this.best[id]; } },
+      best: {},     // the lowest monster health (%) a lost try got to, in this tour
+      // Notes how far a lost try got; returns the best of the tries before it (null: this was the first).
+      reach(id, hpPct) {
+        const before = this.best[id] === undefined ? null : this.best[id];
+        this.best[id] = before === null ? hpPct : Math.min(before, hpPct);
+        return before;
+      },
       apply(d) {
         const c = app.activeCity, n0 = c ? (this.streak[c.id] || 0) : 0;
         if (!n0 || c.isTutorial || c.isBonus) return d;
@@ -269,7 +276,7 @@
         });
       }
     };
-    TourScope.onReset(() => { RetryCushion.streak = {}; });
+    TourScope.onReset(() => { RetryCushion.streak = {}; RetryCushion.best = {}; StageFlow.met = {}; });
     (function () {
       const base = StageDifficulty.current.bind(StageDifficulty);
       StageDifficulty.current = function () { return RetryCushion.apply(base()); };

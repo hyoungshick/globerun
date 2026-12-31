@@ -2091,7 +2091,7 @@
         </div>
         <div class="mt-2 text-left">
           <div class="flex justify-between text-[10px] font-black"><span data-db-boss-label class="text-red-300">MONSTER HP</span><span data-db-boss class="font-arcade text-red-200">0%</span></div>
-          <div class="h-2.5 rounded-full bg-slate-700 overflow-hidden mt-0.5"><div data-db-bossbar class="h-full bg-gradient-to-r from-red-500 to-rose-400" style="width:0%"></div></div>
+          <div class="relative h-2.5 rounded-full bg-slate-700 overflow-hidden mt-0.5"><div data-db-bossbar class="h-full bg-gradient-to-r from-red-500 to-rose-400" style="width:0%"></div><i data-db-notch class="hidden absolute inset-y-0 w-0.5 bg-white" aria-hidden="true"></i></div>
         </div>
       </div>
       <div id="resAutoNext" class="hidden mt-2 rounded-xl bg-[#0a1134]/90 border border-amber-400/70 px-3 py-1.5">
@@ -11394,12 +11394,18 @@
           } else if (dSq < (hitR + 2.8) * (hitR + 2.8) && ac.nearMissCooldown <= 0 && Math.abs(app.speed) > 14) {
             ac.nearMissCooldown = 2.85;
             const isBike = app.mountId === 'bike';
+            const oncoming = (ac.speed || 0) > 4 && Math.cos(ac.mesh.rotation.y - app.heading) < -0.6;
             if (app.superDashTimer <= 0 && app.boostTimer <= 0 && !this.holdDashActive) {
-              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2) * (MountSkills.ghosting() ? 2 : 1));
+              // Brushing past a car coming the other way is the dangerous line, and pays three times as much.
+              app.boostGauge = Math.min(100, app.boostGauge + (isBike ? 7.5 : 4.2) * (MountSkills.ghosting() ? 2 : 1) * (oncoming ? 3 : 1));
             }
             SoundStudio.playSlipstreamWhoosh();
             SoundStudio.playMaleCommentary('traffic', false);
-            FXPool.addFloatingText('💨 SLIPSTREAM!', '#7dd3fc');
+            if (oncoming) {
+              this.camFovKick = Math.max(this.camFovKick || 0, 5);
+              FeelFX.vibrate([14, 20, 22]);
+              FXPool.addFloatingText(app.lang === 'en' ? '⚡ CLOSE CALL!' : '⚡ 아슬아슬!', '#fde047');
+            } else FXPool.addFloatingText('💨 SLIPSTREAM!', '#7dd3fc');
           }
         }
 
@@ -13517,8 +13523,8 @@
       // CITY BOSS WEAPON FIRING (`무기 발사`: Fires dodgeable/jumpable energy orbs & mines!)
       if (!b.practice && b.spec && b.spec.weaponKind && b.stunTimer <= 0 && distToPlayer < 82.0 && distToPlayer > 10.5) {
         b.weaponCooldown = (b.weaponCooldown === undefined ? 2.6 : b.weaponCooldown) - dt;
-        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.4 s before the shot.
-        if (b.weaponCooldown <= 0.4 && !b._tell) {
+        // Wind-up tell so a dodge can be timed: a bright ring and a rising chirp 0.6 s before the shot.
+        if (b.weaponCooldown <= 0.6 && !b._tell) {
           b._tell = true;
           FXPool.spawnGroundKick(b.x, 2.2, b.z, 4.5);
           FXPool.spawnBurst(b.x, 3.0, b.z, 0xfde047, 10);
@@ -20878,6 +20884,7 @@
     // ------------------------------------------------------------------------
     const StageFlow = {
       phase: 'chase', t: 0, boss: null, cruiseDur: 13, countStep: -1, active: false, perfectWindow: 0, briefHold: false,
+      met: {},   // cities whose monster made its entrance in this tour (see rejoinChase)
       voiceT: {},
 
       // Entry point after the dive animation. QA / sim and the tutorial skip the free drive.
@@ -20910,7 +20917,7 @@
           this.quickRetry = false;
           this.beginCruise();
           if (app.activeCity && app.activeCity.isFinal) this.beginFinal(true);
-          else this.startRampage();
+          else this.rejoinChase();
           return;
         }
         if (app.activeCity && app.activeCity.isFinal && !Story.seen('final') && !this._storyDone) {
@@ -21184,8 +21191,26 @@
         return best;
       },
 
+      // A retry: the monster's entrance was seen already, so the ride is on the street and counting down
+      // the moment the city stands. A monster not met yet (a restart during the free ride) still gets it.
+      rejoinChase() {
+        const c = app.activeCity;
+        if (!c || !this.met[c.id]) { this.startRampage(); return; }
+        const cb = document.getElementById('cruiseBanner');
+        if (cb) cb.classList.add('hidden');
+        document.body.classList.remove('phase-cruise');
+        if (!this.placed) this._placeMonsterAhead();
+        world.boss = this.boss;
+        if (this.boss && this.boss.mesh) this.boss.mesh.visible = true;
+        this.savedSpeed = MOUNTS[app.mountId].maxKmh * KMH_TO_MPS * 0.38;   // rolling
+        this.phase = app.phase = 'intro'; this.t = 0;
+        enterBossIntroCutscene(true);
+        finishBossIntroAndStartChase();
+      },
+
       startRampage() {
         SfxBank.cancel(this);
+        if (app.activeCity) this.met[app.activeCity.id] = true;
         const w = document.getElementById('warningOverlay');
         if (w) w.classList.add('hidden');
         const cb = document.getElementById('cruiseBanner');
@@ -21449,7 +21474,7 @@
           else if (hFrac >= 0.99 && tl >= app.stageMaxSec * 0.45) { key = 'win_perfect'; verdict = en ? 'FLAWLESS chase' : '완벽한 추격'; tone = 'perfect'; }
           else { key = 'win_solid'; verdict = en ? 'Clean takedown' : '깔끔한 제압'; tone = 'solid'; }
         } else if (kind === 'wreck') {
-          key = 'lose_wreck'; verdict = (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
+          key = 'lose_wreck'; verdict = hpPct <= 20 ? (en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`) : (typeof PlayerCondition !== 'undefined' && PlayerCondition.isAnimal()) ? (en ? `Worn out · monster had ${hpPct}% left` : `탈진 · 몬스터 체력 ${hpPct}% 남음`) : (en ? `Wrecked · monster had ${hpPct}% left` : `대파 · 몬스터 체력 ${hpPct}% 남음`); tone = 'bad';
         } else if (hpPct <= 20) {
           key = 'lose_near'; verdict = en ? `SO CLOSE! Only ${hpPct}% monster HP left` : `아까워요! 몬스터 체력 ${hpPct}%만 남았어요`; tone = 'near';
         } else if (hpPct <= 55) {
@@ -21457,6 +21482,9 @@
         } else {
           key = 'lose_far'; verdict = en ? `Not even close · monster at ${hpPct}%` : `많이 부족했어요 · 몬스터 체력 ${hpPct}% 남음`; tone = 'bad';
         }
+        // How far the last tries got (a notch on the bar), and a word when this one got further.
+        const c = app.activeCity, before = kind !== 'win' && c && !c.isTutorial ? RetryCushion.reach(c.id, hpPct) : null;
+        if (before !== null && hpPct > 20 && before - hpPct >= 3) { verdict = en ? `Your best try yet · ${hpPct}% left` : `지난번보다 더 깎았어요 · ${hpPct}% 남음`; tone = 'near'; }
         const box = document.getElementById('resDebrief');
         if (box) {
           box.classList.remove('hidden');
@@ -21471,6 +21499,8 @@
             hEl.textContent = s;
           }
           const bar = box.querySelector('[data-db-bossbar]'); if (bar) bar.style.width = `${hpPct}%`;
+          const notch = box.querySelector('[data-db-notch]');
+          if (notch) { notch.classList.toggle('hidden', before === null); if (before !== null) notch.style.left = `${Math.min(99, before)}%`; }
           const bt = box.querySelector('[data-db-boss]'); if (bt) bt.textContent = `${hpPct}%`;
           const tLbl = box.querySelector('[data-db-time-label]'); if (tLbl) tLbl.textContent = en ? 'TIME LEFT' : '남은 시간';
           const hLbl = box.querySelector('[data-db-hearts-label]'); if (hLbl) hLbl.textContent = en ? 'HEARTS' : '하트';
@@ -24255,12 +24285,16 @@
     // jump ramps. Each ring rings a little higher while the combo lasts.
     const RingRush = {
       rings: [], got: 0, combo: 0, comboT: 0, hearts: 0,
+      held: 0, spilt: [],
+      // Rings of the running chain are only in hand: every tenth ring in a row puts them away with BONUS on top,
+      // and so does letting the chain run out. A blow knocks what is in hand over the road (as in the 3D Sonic games).
+      BONUS: 2,
       subtitle() { return app.lang === 'en' ? 'RING RUSH · fly through the golden rings!' : '링 러시 · 황금 링을 통과하세요!'; },
       introSound() { this._chime(0, 0.12); TourScope.later(() => this._chime(4, 0.12), 140, 'run'); TourScope.later(() => this._chime(7, 0.14), 280, 'run'); },
 
       setup() {
         this.cleanup();
-        this.got = 0; this.combo = 0; this.comboT = 0; this.hearts = app.hearts;
+        this.got = 0; this.combo = 0; this.comboT = 0; this.held = 0; this.hearts = app.hearts;
         // Big, thick, polished gold rings: a gold matcap (bright streaks like a studio-lit metal
         // toy, the same in any light and cheap on phones) plus a star glint that runs around each ring.
         const R = this.RING_R, TUBE = this.RING_TUBE;
@@ -24434,7 +24468,7 @@
         }
         let cc = document.getElementById('ringCombo');
         if (!cc) { cc = document.createElement('div'); cc.id = 'ringCombo'; document.body.appendChild(cc); }
-        cc.textContent = c > 1 ? `×${c}` : '💍 +1';
+        cc.textContent = surge ? `×${c} 💍+${this.BONUS}` : c > 1 ? `×${c}` : '💍 +1';
         cc.style.fontSize = `calc(var(--play-title) * ${(0.8 + Math.min(20, c) * 0.03).toFixed(2)})`;
         restartAnim(cc, 'go');
         FeelFX.vibrate(surge ? [25, 30, 45] : 14);
@@ -24461,11 +24495,46 @@
         app.px += fz * v; app.pz -= fx * v;
       },
 
+      // The rings in hand fly off the ride and bounce away over the road. The goal, once reached, stays reached.
+      _spill() {
+        const lost = Math.min(this.held, this.got - (this.reached ? this.goal : 0));
+        this.held = 0;
+        if (!(lost > 0)) return;
+        this.got -= lost;
+        this._scatter(lost);
+      },
+      _scatter(lost) {
+        const mat = new THREE.MeshMatcapMaterial({ matcap: this._goldMatcap(), fog: false, toneMapped: false, transparent: true });
+        const geo = new THREE.TorusGeometry(0.55, 0.13, 8, 18);
+        for (let i = 0; i < lost; i++) {
+          const m = new THREE.Mesh(geo, mat), a = app.heading + (i / lost) * Math.PI * 2 + 0.3;
+          m.position.set(app.px, (app.py || 0) + 1.4, app.pz);
+          cityWorldGroup.add(m);
+          const out = 5 + (i % 3) * 2.2, carry = app.speed * 0.5;
+          this.spilt.push({ mesh: m, t: 0, vx: Math.sin(a) * out + Math.sin(app.heading) * carry, vz: Math.cos(a) * out + Math.cos(app.heading) * carry, vy: 8 + (i % 4) * 1.4 });
+        }
+        if (typeof SfxBank !== 'undefined') [0, 70, 150, 240].forEach((ms, i) => TourScope.later(() => SfxBank.play('coin_0', { gain: 0.4 - i * 0.07, rate: 0.8 - i * 0.08 }), ms, 'run'));
+      },
+      _roll(dt) {
+        if (!this.spilt.length) return;
+        for (const s of this.spilt) {
+          s.t += dt; s.vy -= 26 * dt;
+          const p = s.mesh.position;
+          p.x += s.vx * dt; p.z += s.vz * dt; p.y += s.vy * dt;
+          if (p.y < 0.55 && s.vy < 0) { p.y = 0.55; s.vy *= -0.6; s.vx *= 0.7; s.vz *= 0.7; }
+          s.mesh.rotation.y += dt * 9;
+          s.mesh.visible = s.t < 1.1 || Math.floor(s.t * 14) % 2 === 0;   // blinks before it is gone
+        }
+        if (this.spilt.every((s) => s.t > 1.7)) this._sweep();
+      },
+      _sweep() { if (this.spilt.length) retireCityObjects(this.spilt.map((s) => s.mesh), [this._mc]); this.spilt = []; },
+
       update(dt, running) {
         const now = performance.now() * 0.001;
-        if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; BonusRunner.setHud(this._hudHtml()); } }
-        // a crash breaks the chain
-        if (app.hearts < this.hearts && this.combo) { this.combo = 0; this.comboT = 0; BonusRunner.setHud(this._hudHtml()); }
+        if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0 && this.combo) { this.combo = 0; this.held = 0; BonusRunner.setHud(this._hudHtml()); } }
+        // a crash breaks the chain and spills what is in hand
+        if (app.hearts < this.hearts && this.combo) { this._spill(); this.combo = 0; this.comboT = 0; BonusRunner.setHud(this._hudHtml()); }
+        this._roll(dt);
         this.hearts = app.hearts;
         if (running) this._draw(dt);
         for (const r of this.rings) {
@@ -24526,6 +24595,9 @@
           }
           r.got = true; this.got++;
           this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 1.6;
+          if (this.combo === 1) this.held = 0;
+          this.held++;
+          if (this.combo % 10 === 0) { this.got += this.BONUS; this.held = 0; }
           this._pickupFx(r);
           app.boostGauge = Math.min(100, app.boostGauge + 3);
           if (!this.reached && this.got >= this.goal) {
@@ -24534,7 +24606,7 @@
             [0, 2, 4, 7].forEach((k, i) => TourScope.later(() => this._chime(k + 5, 0.13), i * 90, 'run'));
           }
           BonusRunner.setHud(this._hudHtml());
-          if (this.got >= this.total) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
+          if (this.rings.every((o) => o.got)) { app.timeLeft = Math.min(app.timeLeft, 0.01); }
         }
       },
 
@@ -24554,6 +24626,7 @@
       cleanup() {
         // Retire all rings as a batch: they share a torus and the uncollected
         // rings share one material. The page-cached textures survive the run.
+        this._sweep();
         retireCityObjects(this.rings.map((r) => r.mesh), [this._mc, this._gt]);
         this.rings = [];
       }
@@ -31800,7 +31873,14 @@
     const RetryCushion = {
       streak: {},   // loss streaks of this tour only: cleared on a new tour (TourScope.onReset below)
       lost(id) { if (id) this.streak[id] = Math.min(3, (this.streak[id] || 0) + 1); },
-      won(id) { if (id) delete this.streak[id]; },
+      won(id) { if (id) { delete this.streak[id]; delete this.best[id]; } },
+      best: {},     // the lowest monster health (%) a lost try got to, in this tour
+      // Notes how far a lost try got; returns the best of the tries before it (null: this was the first).
+      reach(id, hpPct) {
+        const before = this.best[id] === undefined ? null : this.best[id];
+        this.best[id] = before === null ? hpPct : Math.min(before, hpPct);
+        return before;
+      },
       apply(d) {
         const c = app.activeCity, n0 = c ? (this.streak[c.id] || 0) : 0;
         if (!n0 || c.isTutorial || c.isBonus) return d;
@@ -31814,7 +31894,7 @@
         });
       }
     };
-    TourScope.onReset(() => { RetryCushion.streak = {}; });
+    TourScope.onReset(() => { RetryCushion.streak = {}; RetryCushion.best = {}; StageFlow.met = {}; });
     (function () {
       const base = StageDifficulty.current.bind(StageDifficulty);
       StageDifficulty.current = function () { return RetryCushion.apply(base()); };
@@ -37597,7 +37677,7 @@
     //     Act 1 (0..2.8s): Villain Monster Rampage + English Announcer Briefing!
     //     Act 2 (2.8..4.35s): Camera Swoop to Your Rider + Signature Roar (`부르릉!`)!
     // =========================================================================
-    function enterBossIntroCutscene() {
+    function enterBossIntroCutscene(quiet) {   // quiet: straight on into the chase, so no alarm call
       const d = I18N[app.lang] || I18N.ko;
       globeGroup.visible = false;
       cityWorldGroup.visible = true;
@@ -37640,7 +37720,7 @@
 
       // Thrilling English Announcer Voiceover: "Alert! The city monster is on a rampage! Chase it down and smash it!"
       // Not for the final duel: it opens with its own standoff, not a city-monster alarm.
-      if (!(app.activeCity && app.activeCity.isFinal)) { SoundStudio.playVoiceClip('vo_monster_intro', 0.98); SoundStudio.playBossNitroSurge(); }
+      if (!quiet && !(app.activeCity && app.activeCity.isFinal)) { SoundStudio.playVoiceClip('vo_monster_intro', 0.98); SoundStudio.playBossNitroSurge(); }
     }
 
     // Compile every shader the stage can use (pooled sparks, flares, debris) before the chase, so the
@@ -38727,7 +38807,8 @@
       }
 
       if (app.mode === 'diving') {
-        const arrived = !app.diveStarted && GlobeDive.update(rawDt, nowSec);
+        // A retry does not fly in again: the globe dive is for arriving.
+        const arrived = !app.diveStarted && (StageFlow.quickRetry || GlobeDive.update(rawDt, nowSec));
         // Once: the city's story scene (or the mount pick) takes over from here. Calling it every
         // frame restarted a story that was still playing (BUG-01).
         if (arrived) { app.diveStarted = true; StageFlow.startCity(); }
@@ -39456,7 +39537,16 @@
       }
 
       if (app.hyperWarpTimer > 0) {
+        const warpWas = app.hyperWarpTimer;
         app.hyperWarpTimer = Math.max(0, app.hyperWarpTimer - dt);
+        // The last second and a half counts itself out, three beats, each a glint and a falling tone: time to
+        // get back over a road before the ride can be hurt, or sink, again.
+        const beat = Math.ceil(app.hyperWarpTimer / 0.5);
+        if (beat < Math.ceil(warpWas / 0.5) && beat <= 3 && beat > 0) {
+          ScreenFlash.set(0.16, '#e879f9');
+          SfxBank.play('ui_select', { gain: 0.6, rate: 0.75 + beat * 0.2 });
+          FeelFX.vibrate(18);
+        }
         app.invulnTimer = Math.max(app.invulnTimer, 0.15);
         if (Math.random() < 0.90) {
           FXPool.spawnDriftPuff(app.px - Math.sin(app.heading) * 1.8, app.py + 0.72, app.pz - Math.cos(app.heading) * 1.8, Math.random() > 0.5 ? 0xe879f9 : 0x38bdf8);

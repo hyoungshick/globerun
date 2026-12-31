@@ -877,3 +877,29 @@ for(const relation of ['older','equal','newer']) {
     assert.equal(second.run('app.records[GLOBE_CITIES[0].id+"__bike"]'),42);
   });
 }
+
+test('Ring Rush: ten in a row are put away with a bonus, a blow spills only what is in hand, a reached goal stays', () => {
+  const d = setup();
+  const out = JSON.parse(d.run(`(() => {
+    RingRush._pickupFx = RingRush._chime = RingRush._whoosh = RingRush._draw = silent; BonusRunner.setHud = silent; FXPool.addFloatingText = silent;
+    let spilt = 0; RingRush._scatter = (n) => { spilt += n; };
+    const ring = () => ({ got: false, x: 0, y: 1.2, z: 0, nx: 1, nz: 0, side: -1, prevD2: 1, prevX: -1, prevY: 0, prevZ: 0, spin: 0, mesh: { position: {}, rotation: {}, scale: { setScalar() {} } } });
+    const take = (n) => { for (let i = 0; i < n; i++) { RingRush.rings = [ring(), Object.assign(ring(), { x: 9999 })]; RingRush.update(.01, true); } };
+    Object.assign(app, { px: 0, py: 0, pz: 0, speed: 20, heading: 0, hearts: 4, timeLeft: 40 });
+    Object.assign(RingRush, { got: 0, combo: 0, comboT: 0, held: 0, reached: false, goal: 20, total: 100, hearts: 4, spilt: [] });
+    RingRush._roll = silent;
+    const log = [];
+    take(9); log.push([RingRush.got, RingRush.held]);
+    take(1); log.push([RingRush.got, RingRush.held]);
+    take(4); app.hearts = 3; RingRush.rings = []; RingRush.update(.01, true); log.push([RingRush.got, RingRush.held, spilt]);
+    take(3); RingRush.rings = []; RingRush.update(2, true); app.hearts = 2; RingRush.update(.01, true); log.push([RingRush.got, RingRush.held]);
+    take(5); log.push([RingRush.got, RingRush.reached]); take(3); app.hearts = 1; RingRush.rings = []; RingRush.update(.01, true); log.push([RingRush.got]);
+    return JSON.stringify(log);
+  })()`));
+  assert.deepEqual(out[0], [9, 9]);
+  assert.deepEqual(out[1], [12, 0], 'the tenth puts them away, two on top');
+  assert.deepEqual(out[2], [12, 0, 4], 'the four in hand fly off, the banked twelve stay');
+  assert.deepEqual(out[3], [15, 0], 'a chain that ran out is safe from the next blow');
+  assert.deepEqual(out[4], [20, true]);
+  assert.deepEqual(out[5], [20], 'never below a goal already reached');
+});
