@@ -405,6 +405,8 @@
       if (typeof CloudSave !== 'undefined') CloudSave._ui();
       const tl = document.getElementById('lobbyTrainingLabel');
       if (tl) tl.textContent = app.lang === 'en' ? 'TRAINING' : '기술 트레이닝';
+      const pl = document.getElementById('lobbyPassportLabel');
+      if (pl) pl.textContent = app.lang === 'en' ? 'PASSPORT' : '여권';
       if (typeof GameMode !== 'undefined') GameMode.syncUI();
       if (typeof syncMountSkillInfo === 'function') syncMountSkillInfo();
       const d = I18N[app.lang] || I18N.ko;

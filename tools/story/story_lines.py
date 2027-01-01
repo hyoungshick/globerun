@@ -49,6 +49,11 @@ SCENES = {
          'picture': 'Two halves. Left: ECHO in the HERSOFT control room with a headset, pointing at a holographic '
                     'world map with red monster markers. Right: the HERO in the pink sports car (ref hero_*), '
                     'pulling the yellow goggles down over its eyes, ready to go.'},
+        # Why all fifteen. Spoken over op4's picture; the clip is not recorded yet (story_voice.py --only op5).
+        {'id': 'op5', 'speaker': 'echo', 'mood': 'Warm, sure of the racer.', 'art': 'op4',
+         'en': "You're the only one fast enough. Bring back all fifteen, and we can put the Core back to sleep!",
+         'ko': '몬스터만큼 빠른 건 당신뿐이에요. 열다섯 조각을 모두 모으면 코어를 다시 잠재울 수 있어요!',
+         'picture': 'No picture of its own: it is spoken over op4.'},
     ],
 
     # Before the first bonus stage (Ring Rush), after 3 cities.

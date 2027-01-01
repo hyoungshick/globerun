@@ -90,7 +90,7 @@
         art.classList.remove('has-img');
         img.onload = () => art.classList.add('has-img');
         img.onerror = () => art.classList.remove('has-img');
-        img.src = `./assets/story/${p.id}.webp`;
+        img.src = `./assets/story/${p.art || p.id}.webp`;   // `art`: a line spoken over another line's picture
         art.classList.remove('pan'); void art.offsetWidth; art.classList.add('pan');
         art.style.setProperty('--pan-x', (this.idx % 2 ? -1 : 1) * 2 + '%');
         const sp = this.SPEAKER[p.sp] || this.SPEAKER.narrator;

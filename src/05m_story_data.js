@@ -24,6 +24,13 @@
           "sp": "echo",
           "en": "Racer, this is Echo. Every monster carries a shard of the Core. Chase them down and bring the shards home!",
           "ko": "레이서, 여기는 에코예요. 몬스터마다 코어 조각이 들어 있어요. 쫓아가서 조각을 되찾아 와요!"
+        },
+        {
+          "id": "op5",
+          "sp": "echo",
+          "en": "You're the only one fast enough. Bring back all fifteen, and we can put the Core back to sleep!",
+          "ko": "몬스터만큼 빠른 건 당신뿐이에요. 열다섯 조각을 모두 모으면 코어를 다시 잠재울 수 있어요!",
+          "art": "op4"
         }
       ],
       "rings": [
