@@ -197,9 +197,11 @@ test('no new animation-frame loop outside the game loop', () => {
 // Every frame passes one admission (Gate.frame: owner tab, graphics up, in front, current-tour
 // scene) before the run outcome, the clock or any other game work.
 test('tick admits frames through Gate.frame before any game work', () => {
-  const tick = section(boot, 'function tick(nowMs)', 'PerfHUD.beginTick(nowMs)');
-  assert.ok(tick.includes("if (typeof Gate !== 'undefined' && !Gate.frame()) return;"));
-  assert.ok(tick.indexOf('Gate.frame()') < tick.indexOf('RunEnd.tick()'));
+  const tick = section(boot, 'function tick(nowMs)', 'const FrameGuard = {');
+  assert.match(tick, /^function tick\(nowMs\) \{\s*requestAnimationFrame\(tick\);\s*FrameGuard\.run\(frameWork, nowMs\);\s*\}/);
+  const frame = section(boot, 'function frameWork(nowMs)', 'PerfHUD.beginTick(nowMs)');
+  assert.match(frame, /^function frameWork\(nowMs\) \{\s*(?:\/\/[^\n]*\s*)*if \(typeof Gate !== 'undefined' && !Gate\.frame\(\)\) return false;/);
+  assert.ok(frame.indexOf('Gate.frame()') < frame.indexOf('RunEnd.tick()'));
 });
 
 // Held input has one owner. Only DrivingInput writes app.keys / app.touch: event handlers translate

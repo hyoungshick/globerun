@@ -448,8 +448,73 @@ test('frames that keep failing end on the recovery card; a few bad frames pass',
 test('every frame runs through FrameGuard, and a failed start-up ends on the same card', () => {
   const code = fs.readFileSync(path.resolve(__dirname, '../../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
   const tick = code.slice(code.indexOf('function tick(nowMs)'), code.indexOf('const FrameGuard = {'));
-  assert.match(tick, /requestAnimationFrame\(tick\);[\s\S]*Gate\.frame\(\)[\s\S]*FrameGuard\.run\(frameWork, nowMs\);\s*\}\s*(\/\/[^\n]*\s*)*$/, 'tick asks for the next frame, admits it, and hands the work to the guard');
+  assert.match(tick, /^function tick\(nowMs\) \{\s*requestAnimationFrame\(tick\);\s*FrameGuard\.run\(frameWork, nowMs\);\s*\}\s*(\/\/[^\n]*\s*)*$/, 'tick schedules and guards all work, without an unguarded prelude');
   const frame = code.slice(code.indexOf('function frameWork(nowMs)'), code.indexOf('const GfxTrouble = {'));
+  assert.match(frame, /^function frameWork\(nowMs\) \{\s*(?:\/\/[^\n]*\s*)*if \(typeof Gate !== 'undefined' && !Gate\.frame\(\)\) return false;/, 'admission itself is the first guarded operation');
   assert.ok(!/requestAnimationFrame\(tick\)/.test(frame), 'the work itself never reschedules: a throw cannot stop the loop');
   assert.match(code, /addEventListener\('load', \(\) => \{\s*bootstrap\(\)\.catch\(\(e\) => \{[^}]*FrameGuard\.fail\(e\);/);
+});
+
+// Rule 13: every operation of a frame (including admission and prelude) is guarded.
+// Rule 3: fatal recovery is terminal for gameplay; the recovery control remains usable.
+for (const prefix of ['Gate.frame', 'RunEnd.tick', 'SoundStudio.beginFrame', 'PerfHUD.beginTick']) {
+  test('a persistent fault in '+prefix+' stops on the recovery card', () => {
+    const d = setup();
+    d.run(`console = {...console, error:silent}; app.mode='globe';
+      let calls=0; ${prefix}=()=>{calls++; throw Error('frame prelude fault')};
+      for(let i=0;i<FrameGuard.LIMIT;i++) tick(1000+i);`);
+    assert.equal(d.run('FrameGuard.stuck'), true);
+    assert.equal(d.run('calls'), d.run('FrameGuard.LIMIT'));
+    d.run('tick(2000); tick(2001)');
+    assert.equal(d.run('calls'), d.run('FrameGuard.LIMIT'), 'terminal frame must not execute even its prelude');
+    assert.ok(d.get('gfxTrouble').classList.contains('on'));
+    d.get('gfxTrouble').querySelector('.gt-btn').click();
+    assert.equal(d.window.reloaded, true);
+  });
+}
+
+for (const order of ['fatal before graphics loss', 'graphics loss before fatal']) {
+  test('fatal recovery survives context restoration: '+order, () => {
+    const d=setup();
+    d.run("console = {...console,error:silent}; app.mode='globe'");
+    if(order==='fatal before graphics loss') d.run("FrameGuard.fail(Error('fatal')); GfxTrouble.onLost({preventDefault:silent})");
+    else d.run("GfxTrouble.onLost({preventDefault:silent}); FrameGuard.fail(Error('fatal'))");
+    const card=d.get('gfxTrouble');
+    assert.match(card.innerHTML,/게임이 멈췄어요/);
+    d.run('GfxTrouble.onRestored()');
+    assert.equal(d.run('GfxTrouble.lost'),false);
+    assert.ok(card.classList.contains('on'));
+    assert.match(card.innerHTML,/게임이 멈췄어요/);
+    card.querySelector('.gt-btn').click();
+    assert.equal(d.window.reloaded,true);
+  });
+}
+
+test('ordinary graphics restoration still dismisses the recoverable card', () => {
+  const d=setup();
+  d.run("app.mode='globe'; GfxTrouble.onLost({preventDefault:silent}); GfxTrouble.onRestored()");
+  assert.equal(d.run('GfxTrouble.lost'),false);
+  assert.equal(d.get('gfxTrouble').classList.contains('on'),false);
+});
+
+test('fatal recovery survives a rejected emergency save', async () => {
+  const d=setup();
+  d.run("console = {...console,error:silent}; let attempts=0; CloudSave._flushLocal=()=>{attempts++; throw Error('save fault')}; FrameGuard.fail(Error('fatal'))");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(d.run('attempts'),1);
+  assert.ok(d.get('gfxTrouble').classList.contains('on'));
+  d.get('gfxTrouble').querySelector('.gt-btn').click();
+  assert.equal(d.window.reloaded,true);
+});
+
+test('denied frames neither run the prelude nor erase preceding failures', () => {
+  const d=setup();
+  d.run(`console = {...console,error:silent}; let prelude=0;
+    FrameGuard.run(()=>{throw Error('first fault')},1000);
+    Gate.frame=()=>false; RunEnd.tick=()=>prelude++; tick(1001); tick(1002);`);
+  assert.equal(d.run('prelude'),0);
+  assert.equal(d.run('FrameGuard.bad'),1);
+  assert.equal(d.run('FrameGuard.stuck'),false);
+  d.run('FrameGuard.run(silent,1003)');
+  assert.equal(d.run('FrameGuard.bad'),0);
 });
