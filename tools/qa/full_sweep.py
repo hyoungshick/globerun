@@ -126,7 +126,7 @@ with sync_playwright() as p:
     tap(pg, '#hudPauseBtn'); pg.wait_for_timeout(700); shot(pg, '09_pause')
     report['checks']['paused'] = pg.evaluate("!!app.paused || !document.getElementById('optionsModal').classList.contains('hidden')")
     tap(pg, '#optCamBtn'); pg.wait_for_timeout(300)
-    report['checks']['cam_toggled'] = pg.evaluate("app.camMode")
+    report['checks']['cam_toggled'] = pg.evaluate("app.camMode === 1")
     tap(pg, '#optCamBtn'); pg.wait_for_timeout(300)
     tap(pg, '#optResumeBtn'); pg.wait_for_timeout(800)
     report['checks']['resumed'] = pg.evaluate("!app.paused && document.getElementById('optionsModal').classList.contains('hidden')")

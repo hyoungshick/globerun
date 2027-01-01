@@ -3331,6 +3331,39 @@
       // Driving sound plays only in frames that drive it (an engine never runs on into a podium or a menu).
       if (SoundStudio.beginFrame) SoundStudio.beginFrame();
       PerfHUD.beginTick(nowMs);
+      FrameGuard.run(frameWork, nowMs);
+    }
+
+    // A frame that throws must not leave a frozen picture. tick asks for the next frame before it
+    // does anything, so one bad frame is skipped and the next one runs. When frames keep failing
+    // (LIMIT in a row, under a second at full speed) the game cannot go on by itself: it stops,
+    // says so and offers to start again (GfxTrouble.show('stuck')). What the player earned is on
+    // the device already, so starting again loses only the run in hand. A start-up that fails
+    // ends on the same card (see the load listener) instead of a dead title screen.
+    const FrameGuard = {
+      LIMIT: 45, bad: 0, stuck: false,
+      run(work, nowMs) {
+        if (this.stuck) return;
+        try { work(nowMs); this.bad = 0; }
+        catch (e) {
+          if (++this.bad === 1) console.error('[GlobeRun] a frame failed', e);
+          if (this.bad >= this.LIMIT) this.fail(e);
+        }
+      },
+      fail(e) {
+        if (this.stuck) return;
+        this.stuck = true;
+        console.error('[GlobeRun] the game stopped', e);
+        const quiet = (fn) => { try { fn(); } catch (err) {} };
+        quiet(() => DrivingInput.reset());
+        quiet(() => SoundStudio.setAway(true));
+        quiet(() => CloudSave.flush());
+        quiet(() => GfxTrouble.show('stuck'));
+      }
+    };
+
+    // The work of one admitted frame (tick runs it through FrameGuard).
+    function frameWork(nowMs) {
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
       // Never reverse time or count a suspended gap as played frames.
       const rawDt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
@@ -4922,12 +4955,20 @@
         let el = document.getElementById('gfxTrouble');
         if (!el) { el = document.createElement('div'); el.id = 'gfxTrouble'; document.body.appendChild(el); }
         const start = kind === 'start';
-        el.innerHTML = `<div class="gt-box"><div class="gt-icon">${start ? '🛠️' : '⚠️'}</div>
-          <b>${start ? (en ? 'The 3D graphics could not start' : '3D 그래픽을 시작하지 못했어요') : (en ? 'The graphics stopped' : '그래픽이 멈췄어요')}</b>
-          <p>${start
-            ? (en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.')
-            : (en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생겨요. 진행 상황은 저장되어 있어요.')}</p>
-          <button type="button" class="gt-btn">${en ? 'Try again' : '다시 시도'}</button></div>`;
+        // 'start': no graphics at all. 'lost': the device took them away. 'stuck': the game's own
+        // code keeps failing (FrameGuard) or could not start. Each names what happened and what to do.
+        const T = {
+          start: ['🛠️', en ? 'The 3D graphics could not start' : '3D 그래픽을 시작하지 못했어요',
+            en ? 'This game needs WebGL. Check that hardware acceleration is on in your browser settings, close other heavy tabs or apps, or try a recent Chrome, Edge or Safari.' : '이 게임은 WebGL이 필요해요. 브라우저 설정에서 하드웨어 가속이 켜져 있는지 확인하고, 무거운 탭이나 앱을 닫거나, 최신 Chrome, Edge, Safari에서 열어 보세요.'],
+          lost: ['⚠️', en ? 'The graphics stopped' : '그래픽이 멈췄어요',
+            en ? 'The device took the graphics away, usually because memory ran short. Your progress is saved.' : '기기가 그래픽 연결을 끊었어요. 대개 메모리가 부족할 때 생겨요. 진행 상황은 저장되어 있어요.'],
+          stuck: ['⚠️', en ? 'The game stopped' : '게임이 멈췄어요',
+            en ? 'Something went wrong inside the game and it cannot go on. Your saved progress is kept.' : '게임 안에서 문제가 생겨 이어 갈 수 없어요. 저장된 진행 상황은 그대로예요.']
+        }[kind] || [];
+        el.innerHTML = `<div class="gt-box"><div class="gt-icon">${T[0]}</div>
+          <b>${T[1]}</b>
+          <p>${T[2]}</p>
+          <button type="button" class="gt-btn">${kind === 'stuck' ? (en ? 'Start again' : '다시 시작') : (en ? 'Try again' : '다시 시도')}</button></div>`;
         el.querySelector('.gt-btn').addEventListener('click', Gate.ungated('the graphics-lost screen must still reload the page', () => location.reload()));
         el.classList.add('on');
         const ti = document.getElementById('titleIntro'); if (ti && start) ti.classList.add('hidden');
@@ -5430,7 +5471,10 @@
       requestAnimationFrame(tick);
     }
 
-    window.addEventListener('load', bootstrap);
+    // A start-up that throws ends on the recovery card, not on a title screen that never answers.
+    window.addEventListener('load', () => {
+      bootstrap().catch((e) => { console.error('[GlobeRun] start-up failed', e); FrameGuard.fail(e); });
+    });
   </script>
 </body>
 </html>

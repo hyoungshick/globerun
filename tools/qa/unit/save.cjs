@@ -1035,6 +1035,23 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
   const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js');
   const source = files.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
 
+  test('every storage key says how a failed write is tried again', () => {
+    const g = setup(new Map());
+    const bad = g.run(`(() => {
+      const out = [], own = { Journey: () => typeof Journey.flushPending, TourStory: () => typeof TourStory.flushPending,
+        SaveStore: () => typeof SaveStore.beginTour, TabLock: () => typeof TabLock.start };
+      for (const [key, d] of Object.entries(SaveStore.SCHEMA)) {
+        const rules = ['retryEarned', 'retryLatest', 'retryLocal', 'retryText', 'retryOwn'].filter(r => d[r]);
+        if (rules.length !== 1) out.push(key + ': ' + (rules.join('+') || 'no retry rule'));
+        else if (d.retryOwn) { if (!own[d.retryOwn] || own[d.retryOwn]() !== 'function') out.push(key + ': unknown owner ' + d.retryOwn); }
+        else if (!SaveStore._retry(key)) out.push(key + ': rule without a join');
+        if (d.kind === 'json' && d.retryText) out.push(key + ': text rule on a json key');
+      }
+      return JSON.stringify(out);
+    })()`);
+    assert.deepEqual(JSON.parse(bad), []);
+  });
+
   test('every storage key the game uses is declared once in the save schema', () => {
     const d = setup();
     const schema = d.run('SaveStore.SCHEMA');
@@ -1905,8 +1922,8 @@ test('training durability: lesson state and training records use the checked sav
   const d = setup();
   const keys = d.run('Object.entries(SaveStore.SCHEMA).filter(([,s]) => s.retryText).map(([k]) => k)');
   assert.deepEqual([...keys].sort(), ['globerun_autofly', 'globerun_autogas', 'globerun_chase_brief_v1', 'globerun_coach_v1',
-    'globerun_comfort_v1', 'globerun_first_guide_v1', 'globerun_gfx_tier', 'globerun_lang_v6',
-    'globerun_training_best', 'globerun_training_v1']);
+    'globerun_comfort_v1', 'globerun_first_guide_v1', 'globerun_garage_hint', 'globerun_gfx_tier', 'globerun_lang_v6',
+    'globerun_locked_next_v8', 'globerun_training_best', 'globerun_training_v1']);
   for (const name of ['TrainingRun', 'CoachTutorial', 'FirstGuide', 'ChaseBrief', 'CloudSave']) {
     const methods = d.run(`Object.values(${name}).filter(v => typeof v === 'function').join('\\n')`);
     assert.doesNotMatch(methods, /localStorage\.(?:get|set|remove)Item\(\s*(?:this\.KEY|CoachTutorial\.KEY|TrainingRun\.KEY|['"]globerun_(?:training|coach|first_guide|chase_brief))/, name);
@@ -2004,4 +2021,34 @@ test('every stored value is written through SaveStore, never straight to localSt
     });
   }
   assert.deepEqual(direct, []);
+});
+
+test('tour text durability: a visited garage does not show NEW again during a write outage', async () => {
+  const local = new Map(), d = garageLobby(local);
+  d.run(`app.cityStars = {seoul:3}; savePbRecords();
+    const putGarage = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_garage_hint') putGarage(k,v); };
+    StarShop.maybeGuide();`);
+  assert.equal(d.get('garageBtn').classList.contains('garage-new'), true);
+  d.run('StarShop.open(); StarShop.maybeGuide()');
+  assert.equal(d.get('garageBtn').classList.contains('garage-new'), false);
+  d.run('localStorage.setItem = putGarage');
+  assert.equal(await d.run('CloudSave.flush()'), true);
+  const reload = garageLobby(local);
+  reload.run('StarShop.maybeGuide()');
+  assert.equal(reload.get('garageBtn').classList.contains('garage-new'), false);
+});
+
+test('tour text durability: recovered random destination is the one announced before reload', async () => {
+  const local = new Map(), d = setup(local);
+  d.run(`app.activeCity = GLOBE_CITIES[0];
+    const putNextCity = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_locked_next_v8') putNextCity(k,v); };
+    Math.random = () => .8;
+    ensureLockedRandomRegion();`);
+  const drawn = d.app.lockedNextCityId;
+  assert.notEqual(drawn, d.run('GLOBE_CITIES[0].id'));
+  d.run('localStorage.setItem = putNextCity');
+  assert.equal(await d.run('CloudSave.flush()'), true);
+  assert.equal(setup(local).run('firstOpenCity().id'), drawn);
 });

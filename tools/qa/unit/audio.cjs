@@ -1254,3 +1254,38 @@ for(const op of ['forget hint','consume radio']) {
     else assert.deepEqual(JSON.parse(disk.get(key)),[2]);
   });
 }
+
+// A sound file that is not sound (an error page served in its place, a cut-off download) fails to decode.
+// Newer browsers report that twice: through the error callback and through a promise of their own, and
+// a promise nobody handles is an error of the page. One function decodes, and it takes both.
+test('a sound that does not decode is skipped: no decode result is left without a handler', () => {
+  const d = setup(new Map());
+  d.run(`globalThis.handled = []; globalThis.__decode = (kind) => {
+    const own = { catch(bad) { handled.push(typeof bad === 'function'); bad(new Error('cannot decode')); return own; } };
+    const ctx = { decodeAudioData(bytes, ok, bad) {
+      if (kind === 'throws') throw new Error('unsupported');
+      if (kind === 'old safari') { bad(new Error('cannot decode')); return undefined; }
+      if (kind === 'decodes') { ok('buffer'); return own; }
+      if (kind === 'promise only') return own;
+      bad(new Error('cannot decode')); return own;
+    } };
+    const said = [];
+    decodeAudio(ctx, new ArrayBuffer(8), (buf) => said.push('ok ' + buf), () => said.push('failed'));
+    return said.join(',');
+  };`);
+  for (const kind of ['rubbish', 'old safari', 'throws', 'promise only']) {
+    assert.equal(d.run(`__decode('${kind}')`), 'failed', kind + ': the caller is told once');
+  }
+  assert.equal(d.run("__decode('decodes')"), 'ok buffer', 'a later rejection does not undo a decoded sound');
+  assert.deepEqual(JSON.parse(d.run('JSON.stringify(handled)')), [true, true, true], "the browser's own promise always has a rejection handler");
+});
+test('sound is decoded in one place', () => {
+  const sites = [];
+  for (const f of fs.readdirSync(path.join(root, 'src')).filter((n) => /\.js$/.test(n) && !/audio_assets/.test(n))) {
+    fs.readFileSync(path.join(root, 'src', f), 'utf8').split('\n').forEach((l, i) => {
+      if (/\.decodeAudioData\(/.test(l.replace(/\/\/.*$/, ''))) sites.push(f + ':' + (i + 1));
+    });
+  }
+  assert.equal(sites.length, 1, 'decodeAudioData is called by decodeAudio only: ' + sites.join(', '));
+  assert.match(sites[0], /^02_wasm_and_audio\.js:/);
+});

@@ -494,29 +494,33 @@
       //                attempts and the cache. Never replay an old choice across tours.
       //   retryLocal: a local-only lifetime union uses the same checked join/retry.
       //               Its owner may project the joined result to the existing storage cap.
-      //   retryText: existing training strings, with the fastest time or latest
-      //              explicit lesson state winning, and the options of this device (latest choice). Only completion is cloud-backed.
+      //   retryText: checked text writes, with the fastest time, completion or latest choice winning.
+      //   cloudText: the text value is also carried by the cloud payload. An acknowledged
+      //              cloud write may satisfy an explicit save even if its local cache failed.
+      // Every key also says how a write that fails is tried again: one of the retry rules below, or
+      // retryOwn naming the module that keeps and repeats it itself (Journey and TourStory queue their
+      // own, SaveStore journals a tour reset and its own records, TabLock claims again).
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_special_v1:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'SpecialStages', merge: 'union', retryEarned: true },
         globerun_parts_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Parts', merge: 'union', retryEarned: true },
         globerun_story_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'Story', merge: 'union', retryEarned: true },
-        globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey' },
-        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory' },
+        globerun_journey_v1:       { scope: 'tour', kind: 'json', owner: 'Journey', retryOwn: 'Journey' },
+        globerun_tourstory_v1:     { scope: 'tour', kind: 'json', shape: 'array', owner: 'TourStory', retryOwn: 'TourStory' },
         // The difficulty of the tour; its lifetime clear counts are carried across tours by GameMode.
         globerun_mode_v1:          { scope: 'tour', kind: 'json', carry: ['cleared'], owner: 'GameMode', retryLatest: true },
-        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove' },
-        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove' },
+        globerun_locked_next_v8:   { scope: 'tour', kind: 'text', newTour: 'remove', retryText: 'latest', cloudText: true },
+        globerun_garage_hint:      { scope: 'tour', kind: 'text', newTour: 'remove', retryText: 'completed' },
         globerun_boss_records_v7:  { scope: 'life', kind: 'json', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_trophy_witness_v1: { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_trophies_v1:      { scope: 'life', kind: 'json', owner: 'Trophies', merge: 'union', retryEarned: true },
         globerun_pace_v1:          { scope: 'life', kind: 'json', owner: 'PaceBook', merge: 'union', retryLocal: true },
         globerun_hints:            { scope: 'life', kind: 'json', owner: 'FirstRun', merge: 'union', retryLocal: true },
-        globerun_newgame_at:       { scope: 'life', kind: 'text' },
-        globerun_clears:           { scope: 'life', kind: 'text' },
+        globerun_newgame_at:       { scope: 'life', kind: 'text', retryOwn: 'SaveStore' },
+        globerun_clears:           { scope: 'life', kind: 'text', retryOwn: 'SaveStore' },
         globerun_training_best:    { scope: 'life', kind: 'text', retryText: 'best' },
-        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed' },
+        globerun_training_v1:      { scope: 'life', kind: 'text', retryText: 'completed', cloudText: true },
         globerun_coach_v1:         { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_first_guide_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
         globerun_chase_brief_v1:   { scope: 'life', kind: 'text', retryText: 'latest' },
@@ -526,10 +530,10 @@
         globerun_autofly:          { scope: 'device', kind: 'text', retryText: 'latest' },
         globerun_autogas:          { scope: 'device', kind: 'text', retryText: 'latest' },
         // SaveStore's and TabLock's own records
-        globerun_save_v:           { scope: 'device', kind: 'text' },
-        globerun_save_backup:      { scope: 'device', kind: 'text' },
-        globerun_tour_reset_v1:    { scope: 'device', kind: 'text' },
-        globerun_tab_owner:        { scope: 'device', kind: 'text' }
+        globerun_save_v:           { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
+        globerun_save_backup:      { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
+        globerun_tour_reset_v1:    { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
+        globerun_tab_owner:        { scope: 'device', kind: 'text', retryOwn: 'TabLock' }
       },
       // Shared persisted difficulty vocabulary for the mode record and final receipt.
       MODE_IDS: ['easy', 'normal', 'hard'],
@@ -639,12 +643,13 @@
         // A failed explicit forget starts a new union locally. Until the
         // checked removal/replacement succeeds, the old disk value must not
         // re-enter the owner's snapshot via a read.
-        const pending = this._pendingWrites.get(key);
-        if (pending?.forget) {
+        let pending = this._pendingWrites.get(key);
+        if (pending && pending.tour !== null) {
           try {
-            if (pending.tour === null || pending.tour === this.localTourId()) return pending.value ?? null;
+            if (pending.tour !== this.localTourId()) pending = null;
           } catch (e) { return undefined; }
         }
+        if (pending?.forget) return pending.value ?? null;
         if (pending && d.retryText) return this.join(key, pending.value, this.peek(key));
         return this.peek(key);
       },
@@ -709,7 +714,7 @@
         for (const [key, pending] of this._pendingWrites) {
           const d = this.SCHEMA[key];
           // An option of this device (scope 'device') is retried, but never holds up signing out.
-          if (deviceOnly && !d.retryLocal && (!d.retryText || d.retryText === 'completed' || d.scope === 'device')) continue;
+          if (deviceOnly && !d.retryLocal && (!d.retryText || d.cloudText || d.scope === 'device')) continue;
           if (pending.tour !== null) {
             let tour;
             try { tour = this.localTourId(); } catch (e) { saved = false; continue; }
@@ -964,6 +969,22 @@
         const v = Number(d.v) > 0 ? Number(d.v) : 1;
         for (let n = v + 1; n <= this.VERSION; n++) if (this.CLOUD_MIGRATIONS[n]) d = this.CLOUD_MIGRATIONS[n](d) || d;
         return d;
+      },
+      // Whether what the player earns is reaching this device. The periodic flush reports here
+      // (CloudSave.update), and the player is told in this one place: once when saving stops, once
+      // when it is back. Progress that exists only in memory is lost if the game is closed, so
+      // this is said even in the middle of a run. A page that could never save (a standby page, a
+      // newer save, a start that could not finish) said so at the start (notice).
+      unsaved: false,
+      health(saved) {
+        if (!TabLock.canWrite() || !saved === this.unsaved) return;
+        this.unsaved = !saved;
+        const en = app.lang === 'en';
+        try {
+          CloudSave._toast(this.unsaved
+            ? (en ? 'Progress is not being saved right now. Check the storage space of this device.' : '지금은 진행 상황을 저장하지 못하고 있어요. 기기 저장 공간을 확인해 주세요.')
+            : (en ? 'Progress is saved again.' : '진행 상황을 다시 저장했어요.'));
+        } catch (e) {}
       },
       // Said once, when the lobby first shows.
       notice() {
@@ -1396,7 +1417,7 @@
         const now = performance.now();
         if (now >= this._localDue) {
           this._localDue = now + 2000;
-          this._flushLocal(true);
+          SaveStore.health(this._flushLocal(true));
         }
         if (this.pending && !this.writing && this.user && now >= this.dueT) this._write();
       },

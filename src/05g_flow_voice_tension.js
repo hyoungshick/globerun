@@ -35,7 +35,7 @@
         }).then((ab) => new Promise((res, rej) => {
           const ctx = SoundStudio.ctx;
           if (!ctx) { this.pending[file] = null; rej(new Error('no ctx')); return; }
-          ctx.decodeAudioData(ab, (buf) => { this.buffers[file] = buf; res(buf); }, rej);
+          decodeAudio(ctx, ab, (buf) => { this.buffers[file] = buf; res(buf); }, rej);
         })).catch(() => { this.pending[file] = null; return null; });
         return this.pending[file];
       },
