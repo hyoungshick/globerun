@@ -2702,3 +2702,42 @@ test('tour text durability: cloud-backed destination may be durable despite fail
   assert.equal(await d.cloud.flush(), true);
   assert.equal(local.get('globerun_locked_next_v8'), 'city-2');
 });
+
+// Progress that is only in memory is lost when the game is closed, so a player whose device
+// stopped taking saves is told: once when it starts, once when it is over, never for every
+// failed write, and not at all on a page that said at its start that it cannot save.
+for (const fault of ['throw', 'ignore']) {
+  test('the player is told once when saving stops and once when it is back: writes ' + fault, () => {
+    const local = new Map(), d = device({}, local), said = [];
+    d.cloud._toast = msg => said.push(msg);
+    d.run(`let broken = false; const putSave = localStorage.setItem;
+      localStorage.setItem = (k, v) => { if (broken && k.startsWith('globerun_')) { if ('${fault}' === 'throw') throw Error('quota'); return; } putSave(k, v); };
+      let clock = 0; performance = { now: () => clock };`);
+    const tick = () => d.run('clock += 2100; CloudSave.update()');
+    tick(); tick();
+    assert.deepEqual(said, [], 'nothing is said while saving works');
+    d.run("broken = true; app.clearedRegions['city-0'] = true; app.cityStars['city-0'] = 3; savePbRecords()");
+    tick();
+    assert.equal(said.length, 1, 'said when the first retry fails too');
+    assert.match(said[0], /저장하지 못하고/);
+    d.run("app.clearedRegions['city-1'] = true; savePbRecords()");
+    for (let i = 0; i < 5; i++) tick();
+    assert.equal(said.length, 1, 'said once for the whole outage');
+    d.run('broken = false');
+    tick();
+    assert.equal(said.length, 2, 'said when the progress is on the device again');
+    assert.match(said[1], /다시 저장/);
+    assert.equal(JSON.parse(local.get('globerun_cleared_v7'))['city-1'], true);
+    for (let i = 0; i < 3; i++) tick();
+    assert.equal(said.length, 2);
+  });
+}
+test('a page that cannot save at all does not repeat itself through the save-health notice', () => {
+  const d = device({}), said = [];
+  d.cloud._toast = msg => said.push(msg);
+  d.run(`let clock = 0; performance = { now: () => clock }; SaveStore.readOnly = true;
+    app.clearedRegions['city-0'] = true; savePbRecords();
+    for (let i = 0; i < 4; i++) { clock += 2100; CloudSave.update(); }`);
+  assert.deepEqual(said, []);
+  assert.equal(d.run('SaveStore.unsaved'), false);
+});

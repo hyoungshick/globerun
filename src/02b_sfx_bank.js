@@ -70,11 +70,7 @@
         SFX_SAMPLE_NAMES.forEach((name) => {
           fetch(base + name + '.mp3')
             .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-            .then((ab) => new Promise((res, rej) => {
-              // Safari < 14.1 only supports the callback form of decodeAudioData.
-              const p = ctx.decodeAudioData(ab, res, rej);
-              if (p && p.then) p.then(res, rej);
-            }))
+            .then((ab) => new Promise((res, rej) => decodeAudio(ctx, ab, res, rej)))
             .then((buf) => { this.buffers[name] = buf; })
             .catch(() => {});
         });

@@ -516,6 +516,18 @@
     //    - Crisp Mechanical `딸칵` Click + `삐유융` Synth Confirm Sweep!
     //    - Zero `뽁뽁` Toy Blips: Convolution Reverb + Multi-Layer Foley!
     // =========================================================================
+    // Sound is decoded in one place. Every browser takes the two callbacks (Safari < 14.1 takes nothing
+    // else); newer ones also return a promise, which rejects by itself on a file that is not sound and
+    // must not be left without a handler (a voice clip that came back as an error page did just that).
+    function decodeAudio(ctx, bytes, ok, bad) {
+      let told = false;
+      const once = (fn) => (v) => { if (!told) { told = true; fn(v); } };
+      try {
+        const p = ctx.decodeAudioData(bytes, once(ok), once(bad));
+        if (p && p.catch) p.catch(once(bad));
+      } catch (e) { once(bad)(e); }
+    }
+
     const SoundStudio = {
       ctx: null,
       masterGain: null,
@@ -897,9 +909,7 @@
           const b64 = dataUri.slice(dataUri.indexOf(',') + 1), bin = atob(b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          // Safari < 14.1 only supports the callback form of decodeAudioData.
-          const p = ctx.decodeAudioData(bytes.buffer, TourScope.bind((buf) => { v.buffer = buf; }, 'page'), () => {});
-          if (p && p.catch) p.catch(() => {});
+          decodeAudio(ctx, bytes.buffer, TourScope.bind((buf) => { v.buffer = buf; }, 'page'), () => {});
         } catch (e) {}
         return v;
       },
@@ -992,10 +1002,7 @@
           }, 'page');
           const decode = (bytes) => {
             if (!bytes) return;
-            try {
-              const p = ctx.decodeAudioData(bytes, decoded, fail);
-              if (p && p.catch) p.catch(() => {});
-            } catch (e) { fail(); }
+            decodeAudio(ctx, bytes, decoded, fail);
           };
           if (/^data:/.test(u)) {
             try {

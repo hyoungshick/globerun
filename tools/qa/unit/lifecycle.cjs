@@ -415,3 +415,41 @@ test('repeated retries drain all run resources while longer lifetimes survive',a
   })()`);
   assert.deepEqual(Array.from(result),['page',100,100,true,0]);
 });
+
+// A frame that throws must never leave a frozen picture: one bad frame is skipped, and frames that
+// keep failing end on the recovery card with input released (FrameGuard).
+test('frames that keep failing end on the recovery card; a few bad frames pass', () => {
+  const d = setup();
+  const out = JSON.parse(d.run(`(() => {
+    console.error = silent;
+    let ran = 0; const bad = () => { throw new Error('a bug in some module'); }, good = () => { ran++; };
+    app.mode = 'driving'; app.keys.up = true;
+    for (let i = 0; i < FrameGuard.LIMIT - 1; i++) FrameGuard.run(bad, 0);
+    const almost = { stuck: FrameGuard.stuck, bad: FrameGuard.bad };
+    FrameGuard.run(good, 0);                                   // a good frame: the count starts over
+    const healed = FrameGuard.bad;
+    for (let i = 0; i < FrameGuard.LIMIT; i++) FrameGuard.run(bad, 0);
+    const before = ran; FrameGuard.run(good, 0);               // stopped: no frame runs behind the card
+    return JSON.stringify({ almost, healed, stuck: FrameGuard.stuck, ranAfter: ran - before, up: !!app.keys.up });
+  })()`));
+  assert.deepEqual(out.almost, { stuck: false, bad: 44 }, 'short of the limit the game goes on');
+  assert.equal(out.healed, 0);
+  assert.equal(out.stuck, true);
+  assert.equal(out.ranAfter, 0);
+  assert.equal(out.up, false, 'held input is released');
+  const card = d.get('gfxTrouble');
+  assert.ok(card?.classList.contains('on'), 'the recovery card is up');
+  assert.match(card.innerHTML, /게임이 멈췄어요/);
+  assert.match(card.innerHTML, /다시 시작/);
+  card.querySelector('.gt-btn').click();
+  assert.equal(d.window.reloaded, true, 'its button starts the game again');
+});
+
+test('every frame runs through FrameGuard, and a failed start-up ends on the same card', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../../../src/06_live_api_gameloop_bootstrap.js'), 'utf8');
+  const tick = code.slice(code.indexOf('function tick(nowMs)'), code.indexOf('const FrameGuard = {'));
+  assert.match(tick, /requestAnimationFrame\(tick\);[\s\S]*Gate\.frame\(\)[\s\S]*FrameGuard\.run\(frameWork, nowMs\);\s*\}\s*(\/\/[^\n]*\s*)*$/, 'tick asks for the next frame, admits it, and hands the work to the guard');
+  const frame = code.slice(code.indexOf('function frameWork(nowMs)'), code.indexOf('const GfxTrouble = {'));
+  assert.ok(!/requestAnimationFrame\(tick\)/.test(frame), 'the work itself never reschedules: a throw cannot stop the loop');
+  assert.match(code, /addEventListener\('load', \(\) => \{\s*bootstrap\(\)\.catch\(\(e\) => \{[^}]*FrameGuard\.fail\(e\);/);
+});

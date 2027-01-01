@@ -34,6 +34,9 @@ mechanism. Do not add an exception to the test.
      layout, `bonus_sim.py 3 rings` for ring or escape changes (plus `escape_view.py` for the escape: the
      Titan must stay on screen), and `leak_cycles.py` for anything that makes
      meshes, textures or sounds for a run (it plays every stage kind three times and checks nothing piles up).
+   - Run `durability.py` for anything that saves, loads a file, starts the game up or changes the game loop. It plays
+     the real game while storage, files, a second tab or the game's own code fail, and compares what the player was
+     shown with what a fresh start shows (families: `kill torn storage dead boot garbage tabs network crash`).
 5. A bug fix comes with a test that fails on `main` and passes with the fix.
 6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
 
@@ -278,12 +281,15 @@ Enforced by:
   frame. Do not add a mode that switches the engine off; just do not drive it.
 - Only `SoundStudio.setAway` suspends or resumes the sound of a live page (hidden tab, app in the background).
 - A sample is named in full (`'coin_0'`, not `'coin'`): an unknown name plays nothing and says nothing.
+- Sound is decoded by `decodeAudio(ctx, bytes, ok, bad)` alone. A file that is not sound (an error page in its place)
+  fails twice in a newer browser, through the callback and through a promise of its own; the function takes both.
 - Whatever must happen when a sound ends hangs on a source the game holds until then (`SfxBank.track`, `HQVoice.src`, the
   music player's `leaving`). A source nothing refers to may end without its `ended` event: the browser collects it first
   when the page is busy as it finishes, such as a city loading under a music crossfade.
 
-Enforced by: "every source whose end the game waits for is held until it ends", and "a track fading out is held by the
-music player until it has ended".
+Enforced by: "every source whose end the game waits for is held until it ends", "a track fading out is held by the
+music player until it has ended", "sound is decoded in one place" and
+"a sound that does not decode is skipped: no decode result is left without a handler".
 
 ## 10. One tab owns the save; a run belongs to its tour
 
@@ -386,14 +392,38 @@ cloud copy losing progress in a merge; an old tour's value read into a new tour.
   keeps names that exist (stages, rides, scenes, trophies, parts), and joining its result again changes nothing.
   A `union` key gives the same result in any order and never loses a valid entry from any side.
 - New Game removes the keys marked `newTour: 'remove'` (`SaveStore.newTourKeys`); do not list keys by hand.
+- Every key says in the schema how a write that fails is tried again: a retry rule (`retryEarned`, `retryLatest`,
+  `retryLocal`, `retryText`) or `retryOwn` naming the module that repeats it itself. A key with neither is the bug
+  where what the player was shown is gone after a restart.
+- Playing never waits for storage. What the player earns is held in memory and written again until it is on the
+  device; whether that works is known in one place, `SaveStore.health`, which tells the player once when saving
+  stops and once when it is back. Do not show a notice of your own for a failed write.
 
 Enforced by: "every storage key the game uses is declared once in the save schema", "structured saves are read and
 written only through SaveStore", "every stored value is written through SaveStore, never straight to localStorage",
 "every JSON key in the schema has a join", and the join laws "save joins: total,
-stable, and a damaged copy never costs a valid sibling" and "union saves: the same result in any order". To add a
+stable, and a damaged copy never costs a valid sibling" and "union saves: the same result in any order",
+"every storage key says how a failed write is tried again" and
+"the player is told once when saving stops and once when it is back". To add a
 saved value, declare it, bind its join, and add two valid fixtures to the law test.
 
-## 13. Tests are the specification
+## 13. A failure ends on a way back, never on a frozen picture (`FrameGuard`)
+
+**Bug it prevents:** one module throwing in every frame (a monster that is not there, a value that is not a
+number) leaves the last picture on screen for good, and on a phone there is no reload button.
+
+- The work of a frame is `frameWork`, which `tick` runs through `FrameGuard.run`. One bad frame is skipped; frames
+  that keep failing (`FrameGuard.LIMIT` in a row) stop the game on the recovery card (`GfxTrouble.show('stuck')`),
+  which starts it again. A start-up that throws ends on the same card.
+- Do not catch an error inside frame work to keep going with half a frame, and do not reschedule the loop anywhere
+  but the first line of `tick`.
+- A file that does not load (map, model, picture, sound, voice) is never fatal: the city falls back to its built-in
+  layout, a sound is skipped, and a load the player waits for has a deadline and a message with a way to try again.
+
+Enforced by: "frames that keep failing end on the recovery card; a few bad frames pass", "every frame runs through
+FrameGuard, and a failed start-up ends on the same card", and the `crash` and `network` families of `durability.py`.
+
+## 14. Tests are the specification
 
 - The node tests live in `tools/qa/unit/`, one file per mechanism: `lifecycle`, `input`, `run_clock_end`,
   `ending`, `save`, `world_camera`, `feel`, `gpu`, `audio`, `stages`, `offline` (the service worker). Files ending in `.devices.cjs` use the

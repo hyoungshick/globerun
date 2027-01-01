@@ -1035,6 +1035,23 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
   const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.js') && f !== '01b_gemini_audio_assets.js');
   const source = files.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n');
 
+  test('every storage key says how a failed write is tried again', () => {
+    const g = setup(new Map());
+    const bad = g.run(`(() => {
+      const out = [], own = { Journey: () => typeof Journey.flushPending, TourStory: () => typeof TourStory.flushPending,
+        SaveStore: () => typeof SaveStore.beginTour, TabLock: () => typeof TabLock.start };
+      for (const [key, d] of Object.entries(SaveStore.SCHEMA)) {
+        const rules = ['retryEarned', 'retryLatest', 'retryLocal', 'retryText', 'retryOwn'].filter(r => d[r]);
+        if (rules.length !== 1) out.push(key + ': ' + (rules.join('+') || 'no retry rule'));
+        else if (d.retryOwn) { if (!own[d.retryOwn] || own[d.retryOwn]() !== 'function') out.push(key + ': unknown owner ' + d.retryOwn); }
+        else if (!SaveStore._retry(key)) out.push(key + ': rule without a join');
+        if (d.kind === 'json' && d.retryText) out.push(key + ': text rule on a json key');
+      }
+      return JSON.stringify(out);
+    })()`);
+    assert.deepEqual(JSON.parse(bad), []);
+  });
+
   test('every storage key the game uses is declared once in the save schema', () => {
     const d = setup();
     const schema = d.run('SaveStore.SCHEMA');
