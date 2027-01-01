@@ -490,6 +490,35 @@ def family_crash(b):
             checks['crash_chase_keeps_progress'] = not d
         else: note('crash', 'the way back', 'the game did not return to the globe', None)
     ctx.close()
+    # the first steps of a frame fail (before the drive itself): the same card, not a frozen picture
+    ctx, pg, errs = open_page(b, SEASONED, 'crash session first steps')
+    reached = to_chase(pg, 0); pg.wait_for_timeout(1500)
+    pg.evaluate("(() => { RunEnd.tick = () => { throw new Error('injected failure in the first steps of a frame'); }; })()")
+    shown = wait_for(pg, RECOVERY, 6000)
+    checks['crash_first_steps_offer_a_way_back'] = bool(reached and shown)
+    if not shown: note('crash', 'the first steps of every frame fail', 'the picture freezes and nothing is offered', {'mode': pg.evaluate('app.mode'), 'errors': len(errs)})
+    # once the game has stopped, nothing of it acts: a key opens no menu, a timer set before does not fire
+    pg.evaluate("(() => { window.__late = 0; TourScope.later(() => { window.__late++; }, 400, 'page'); })()")
+    if not shown: pg.evaluate("(() => { FrameGuard.fail(new Error('injected stop')); })()")
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(900)
+    acted = pg.evaluate("({ menu: !document.getElementById('optionsModal').classList.contains('hidden'), paused: !!app.paused, timer: window.__late })")
+    quiet = not (acted['menu'] or acted['timer'])
+    checks['crash_nothing_acts_after_the_stop'] = quiet
+    if not quiet: note('crash', 'after the game stopped', 'the game still answers a key or runs a timer under the card', acted)
+    # the graphics go and come back while the card is up: the card stays, the game cannot go on
+    lost_gl = pg.evaluate("""(() => { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_lose_context'); if (!x) return false;
+      window.__glx = x; x.loseContext(); return true; })()""")
+    if lost_gl:
+        pg.wait_for_timeout(700); pg.evaluate("(() => { window.__glx.restoreContext(); })()"); pg.wait_for_timeout(1500)
+        still = pg.evaluate(RECOVERY)
+        pg.screenshot(path=f'{OUT}/crash_gpu_back.png')
+        checks['crash_card_stays_when_graphics_return'] = bool(still)
+        if not still: note('crash', 'graphics lost and restored after the stop', 'the card is gone and the stopped game offers nothing', {'stuck': pg.evaluate('FrameGuard.stuck'), 'mode': pg.evaluate('app.mode')})
+        else:
+            pg.tap('#gfxTrouble .gt-btn')
+            checks['crash_card_still_starts_again'] = wait_for(pg, "typeof app !== 'undefined' && app.mode === 'globe' && !FrameGuard.stuck && typeof window.__glx === 'undefined'", 60000)
+    else: stats['crash_graphics_loss_not_available'] = 1
+    ctx.close()
     # a few frames only: the run goes on
     ctx, pg, errs = open_page(b, SEASONED, 'crash session 2')
     reached = to_chase(pg, 0); pg.wait_for_timeout(1500)

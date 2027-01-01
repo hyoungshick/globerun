@@ -415,13 +415,20 @@ number) leaves the last picture on screen for good, and on a phone there is no r
 - The work of a frame is `frameWork`, which `tick` runs through `FrameGuard.run`. One bad frame is skipped; frames
   that keep failing (`FrameGuard.LIMIT` in a row) stop the game on the recovery card (`GfxTrouble.show('stuck')`),
   which starts it again. A start-up that throws ends on the same card.
+- All of a frame is inside the guard, its admission (`Gate.frame`) and first steps too: `tick` holds the request for
+  the next frame and the call to the guard, nothing else. A frame that was not admitted returns `false` and does
+  not count as a good one.
+- A game that has stopped stays stopped: `Gate.healthy` admits no frame, input or callback, graphics that come back
+  do not take the card away, and a failed last save does not either. Only the card's button works.
 - Do not catch an error inside frame work to keep going with half a frame, and do not reschedule the loop anywhere
   but the first line of `tick`.
 - A file that does not load (map, model, picture, sound, voice) is never fatal: the city falls back to its built-in
   layout, a sound is skipped, and a load the player waits for has a deadline and a message with a way to try again.
 
 Enforced by: "frames that keep failing end on the recovery card; a few bad frames pass", "every frame runs through
-FrameGuard, and a failed start-up ends on the same card", and the `crash` and `network` families of `durability.py`.
+FrameGuard, and a failed start-up ends on the same card", "denied frames neither run the prelude nor erase preceding
+failures", "ordinary graphics restoration still dismisses the recoverable card", "fatal recovery survives a rejected
+emergency save", and the `crash` and `network` families of `durability.py`.
 
 ## 14. Tests are the specification
 
