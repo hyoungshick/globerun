@@ -2617,3 +2617,88 @@ test('an option this device could not store never holds up signing out', async (
   await d.cloud.flush();
   assert.equal(disk.get('globerun_autogas'), '1');
 });
+
+// Rules 10/12: checked text writes belong to the tour that admitted them.
+// Exercise both remaining tour text keys, across faults and recovery paths.
+for (const [key, value] of [['globerun_locked_next_v8', 'city-2'], ['globerun_garage_hint', '1']]) {
+  for (const fault of ['throw', 'ignore', 'read']) {
+    test('tour text durability: ' + key + ' / ' + fault + ' / guest recovery', async () => {
+      const local = new Map([['globerun_newgame_at', '100']]), d = device({}, local);
+      d.run(`const textKey = ${JSON.stringify(key)}, textValue = ${JSON.stringify(value)};
+        let fault = true; const putText = localStorage.setItem, getText = localStorage.getItem;
+        localStorage.setItem = (k,v) => {
+          if (fault && k === textKey && '${fault}' !== 'read') {
+            if ('${fault}' === 'throw') throw Error('write');
+            return;
+          }
+          putText(k,v);
+        };
+        localStorage.getItem = k => {
+          if (fault && k === textKey && '${fault}' === 'read') throw Error('read');
+          return getText(k);
+        };`);
+      assert.equal(d.run('SaveStore.write(textKey,textValue)'), false);
+      assert.equal(d.run('SaveStore.local(textKey)'), value, 'live pending value');
+      assert.equal(await d.cloud.flush(), false, 'do not promise durability during outage');
+      d.run('fault = false');
+      assert.equal(await d.cloud.flush(), true);
+      assert.equal(local.get(key), value);
+      assert.equal(device({}, local).run(`SaveStore.local(${JSON.stringify(key)})`), value);
+    });
+  }
+  for (const reset of ['local', 'cloud']) {
+    test('tour text durability: ' + key + ' / ' + reset + ' reset rejects pending old tour', () => {
+      const local = new Map([['globerun_newgame_at', '100']]), d = device({}, local);
+      d.run(`const textKey = ${JSON.stringify(key)}, textValue = ${JSON.stringify(value)};
+        const putText = localStorage.setItem;
+        localStorage.setItem = (k,v) => { if (k !== textKey) putText(k,v); };
+        SaveStore.write(textKey,textValue); localStorage.setItem = putText;`);
+      assert.equal(d.run('SaveStore.local(textKey)'), value);
+      // Read immediately after advancing the stamp, before periodic retry.
+      d.run(reset === 'local' ? 'resetProgressForNewGame(101)' : 'CloudSave._merge({newGameAt:101})');
+      assert.equal(d.run('SaveStore.local(textKey)'), null);
+      assert.equal(d.run('SaveStore.flushPending()'), true);
+      assert.equal(local.has(key), false);
+    });
+  }
+}
+test('tour text durability: signed-in cloud acknowledgement cannot hide a failed local-only garage flag', async () => {
+  const local = new Map(), store = {}, d = device(store, local); await d.login();
+  d.run(`const putHint = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_garage_hint') putHint(k,v); };
+    SaveStore.write('globerun_garage_hint','1');`);
+  assert.equal(await d.cloud.flush(), false);
+  d.run('localStorage.setItem = putHint');
+  assert.equal(await d.cloud.flush(), true);
+  assert.equal(local.get('globerun_garage_hint'), '1');
+});
+test('tour text durability: latest destination wins across offline changes and reconnect', async () => {
+  const local = new Map(), store = {}, d = device(store, local); await d.login();
+  store.offline = true;
+  d.run(`const putNext = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_locked_next_v8') putNext(k,v); };
+    app.lockedNextCityId = 'city-1'; savePbRecords();
+    app.lockedNextCityId = 'city-2'; savePbRecords();`);
+  assert.equal(await d.cloud.flush(), false);
+  assert.equal(d.run("SaveStore.local('globerun_locked_next_v8')"), 'city-2');
+  store.offline = false;
+  d.run('localStorage.setItem = putNext');
+  assert.equal(await d.cloud.flush(), true);
+  assert.equal(local.get('globerun_locked_next_v8'), 'city-2');
+  assert.equal(store.data.lockedNext, 'city-2');
+  const other = device(store); await other.login();
+  assert.equal(other.app.lockedNextCityId, 'city-2');
+});
+
+test('tour text durability: cloud-backed destination may be durable despite failed cache', async () => {
+  const local = new Map(), store = {}, d = device(store, local); await d.login();
+  d.run(`const putNext = localStorage.setItem;
+    localStorage.setItem = (k,v) => { if (k !== 'globerun_locked_next_v8') putNext(k,v); };
+    app.lockedNextCityId = 'city-2'; savePbRecords();`);
+  assert.equal(await d.cloud.flush(), true);
+  assert.equal(store.data.lockedNext, 'city-2');
+  assert.equal(local.has('globerun_locked_next_v8'), false);
+  d.run('localStorage.setItem = putNext');
+  assert.equal(await d.cloud.flush(), true);
+  assert.equal(local.get('globerun_locked_next_v8'), 'city-2');
+});
