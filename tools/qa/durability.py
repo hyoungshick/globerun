@@ -17,15 +17,17 @@ trip log, radio, options, guides). A difference is progress the player saw and l
   tabs      a second tab is opened, and the first one is taken back
   network   one kind of file (map, music, voice, sounds, pictures, models) fails, hangs or comes back as rubbish
   crash     the game's own code fails: every frame, a few frames, or at start-up
+  together  a real small disk that fills up, no connection, and the browser killed with SIGKILL, at the same time
+            (needs root to mount the disk; without it the full-disk cases are reported as not run)
 
-Usage: durability.py [OUTDIR] [family ...]     families: kill torn storage dead boot garbage tabs network crash   (default: all)
+Usage: durability.py [OUTDIR] [family ...]     families: kill torn storage dead boot garbage tabs network crash together   (default: all)
        GLOBERUN_URL overrides the page (default http://127.0.0.1:8080/index.html)
        DURABILITY_NET=voice runs the network family for one kind of file only
 """
-import json, os, sys
+import json, os, shutil, signal, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 
-ALL = ('kill', 'torn', 'storage', 'dead', 'boot', 'garbage', 'tabs', 'network', 'crash')
+ALL = ('kill', 'torn', 'storage', 'dead', 'boot', 'garbage', 'tabs', 'network', 'crash', 'together')
 ARGS = [a for a in sys.argv[1:]]
 OUT = ARGS[0] if ARGS and ARGS[0] not in ALL else '/tmp/durability'
 FAMILIES = [a for a in ARGS if a in ALL] or list(ALL)
@@ -191,7 +193,7 @@ RAM = """() => { const bb = world.boss; if (!bb) return; bb.hp = Math.min(bb.hp,
   app.px = bb.x - Math.sin(bb.yaw) * 5.5; app.pz = bb.z - Math.cos(bb.yaw) * 5.5; app.heading = bb.yaw; app.speed = 55; DrivingInput.reset(); app.keys.up = true; }"""
 
 
-def win(pg, sample=None):
+def win(pg, sample=None, stop_at_result=False):
     """Ram the monster down and go back to the globe. sample() is called all the way."""
     for _ in range(12):
         pg.evaluate(RAM)
@@ -202,6 +204,7 @@ def win(pg, sample=None):
         pg.evaluate("(() => { const b = document.getElementById('skipReplayBtn'); if (b && b.offsetParent) b.click(); })()")
         pg.wait_for_timeout(300); t += 300
     if not pg.evaluate("app.mode === 'stageClear'"): return False
+    if stop_at_result: return True
     for i in range(8):
         if sample: sample('poster+%.1fs' % (i * 0.4))
         pg.wait_for_timeout(400)
@@ -649,7 +652,7 @@ OWN = {
     'globerun_garage_hint': ('garageHint',), 'globerun_clears': ('clears',), 'globerun_lang_v6': ('lang',), 'globerun_gfx_tier': ('gfx',),
     'globerun_comfort_v1': ('comfort',), 'globerun_autofly': ('autoFly',), 'globerun_autogas': ('autoGas',),
     'globerun_newgame_at': ('tour', 'cleared', 'stars', 'special', 'parts', 'mode', 'story', 'journey', 'radio', 'lockedNext', 'garageHint', 'trophies'),
-    'globerun_save_v': (), 'globerun_save_backup': (), 'globerun_tour_reset_v1': (),
+    'globerun_save_v': (), 'globerun_save_backup': (), 'globerun_tour_reset_v1': (), 'globerun_vault_seq': (),
 }
 
 
@@ -699,6 +702,138 @@ def view_safe(pg):
     except Exception as e: return {'error': str(e)[:120]}
 
 
+# ---------------------------------------------------------------- everything at once, on a real disk
+class SmallDisk:
+    """A disk of its own for the browser profile, so that it can really be full."""
+    def __init__(self, mb=160):
+        self.root = os.path.join(OUT, 'disk'); os.makedirs(self.root, exist_ok=True)
+        subprocess.run(['umount', self.root], capture_output=True)
+        self.real = subprocess.run(['mount', '-t', 'tmpfs', '-o', f'size={mb}m', 'tmpfs', self.root], capture_output=True).returncode == 0
+        self.filler = os.path.join(self.root, 'filler')
+
+    def fill(self):
+        f = open(self.filler, 'ab', buffering=0)
+        for size in (1 << 20, 1 << 12, 1):
+            try:
+                while True: f.write(b'\0' * size)
+            except OSError: pass
+        f.close()
+
+    def free(self):
+        if os.path.exists(self.filler): os.remove(self.filler)
+
+    def close(self):
+        subprocess.run(['umount', self.root], capture_output=True) if self.real else None
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+# What the player is told, kept across the one reload a restored save makes at the start.
+SAID_JS = """addEventListener('DOMContentLoaded', () => { const el = document.getElementById('cloudToast'); if (!el) return;
+  const note = () => { const t = el.textContent.trim(); if (!t) return; const a = JSON.parse(sessionStorage.getItem('__said') || '[]'); a.push(t); sessionStorage.setItem('__said', JSON.stringify(a)); };
+  note(); new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true }); });"""
+
+
+class Phone:
+    """One installed game: a browser profile that survives its browser being killed."""
+    def __init__(self, pw, disk, name):
+        self.pw, self.dir, self.errs = pw, os.path.join(disk.root, name), []
+        shutil.rmtree(self.dir, ignore_errors=True)
+        self.cache = os.path.join(OUT, 'cache_' + name)
+
+    def start(self, init=None):
+        self.ctx = self.pw.chromium.launch_persistent_context(self.dir, args=GL + ['--disk-cache-dir=' + self.cache], **VIEWPORT)
+        if init: self.ctx.add_init_script(init)
+        self.ctx.add_init_script(SAID_JS)
+        pg = self.pg = self.ctx.new_page()
+        self.errs = []
+        pg.on('pageerror', lambda e: self.errs.append(str(e)[:240]))
+        pg.goto(URL)
+        self.up = wait_for(pg, "typeof app !== 'undefined' && app.mode === 'globe'", 120000)
+        pg.wait_for_timeout(2500)
+        return pg
+
+    def said(self): return self.pg.evaluate("JSON.parse(sessionStorage.getItem('__said') || '[]')")
+
+    def die(self):
+        """SIGKILL to every process of the browser: what a phone does to a game it needs the memory of."""
+        for _ in range(4):
+            for p in os.listdir('/proc'):
+                if not p.isdigit(): continue
+                try:
+                    if self.dir in open(f'/proc/{p}/cmdline').read(): os.kill(int(p), signal.SIGKILL)
+                except OSError: pass
+            time.sleep(0.15)
+        try: self.ctx.close()
+        except Exception: pass
+
+
+NEW_GAME = "resetProgressForNewGame()"
+
+
+def family_together(pw):
+    """Storage runs out, the connection drops and the process is killed, in every combination. Two promises:
+    progress is on the disk moments after it is shown, or the player has been told it is not; and whatever
+    happens, a fresh start has everything that was there before the trouble."""
+    disk = SmallDisk()
+    if not disk.real: stats['together_full_disk_not_run'] = 1
+    cases = [(full, off, act) for full in (False, True) for off in (False, True) for act in ('city win', 'part bought', 'new game')]
+    # full, then a little room again while the game still runs: what is reported saved from then on must be
+    cases += [('for a moment', True, act) for act in ('part bought', 'new game')]
+    only = os.environ.get('DURABILITY_TOGETHER')
+    for n, (full, off, act) in enumerate(cases):
+        if full and not disk.real: continue
+        label = f"{act}{', disk full ' + full if full == 'for a moment' else ', disk full' if full else ''}{', offline' if off else ''}, killed"
+        if only and only not in label: continue
+        ph = Phone(pw, disk, f'p{n}')
+        pg = ph.start(SEASONED)
+        # something worth keeping, put away by an ordinary exit
+        won = to_chase(pg, 0) and win(pg); pg.wait_for_timeout(2500)
+        before = view(pg); ph.ctx.close()
+        pg = ph.start()
+        gone = lost(before, view(pg))
+        if gone or not won: note('together', label, 'the set-up itself did not hold', gone[:3])
+        if act == 'city win': reached = to_chase(pg, 1)
+        if off: ph.ctx.set_offline(True)
+        if full: disk.fill()
+        if act == 'city win': ok = reached and win(pg, stop_at_result=True)
+        elif act == 'part bought': ok = str(buy_first_part(pg) or 'refused')[:7] != 'refused' or full
+        else: ok = pg.evaluate("(() => { " + NEW_GAME + "; return true; })()")
+        if full == 'for a moment':
+            pg.wait_for_timeout(1200); disk.free(); pg.wait_for_timeout(200)
+        pg.wait_for_timeout(1500 if not full else 9000)   # with a full disk: time enough to notice and say so
+        shown, said = view(pg), ph.said()
+        told = full != 'for a moment' and any(('저장하지 못하고' in t or 'not being saved' in t) for t in said)
+        vault = pg.evaluate("typeof SaveVault === 'undefined' ? null : [SaveVault.state, SaveVault._failed, SaveVault._dirty, SaveStore.unsaved]")
+        ph.die()
+        if full is True:                                  # the phone is still full at the next start
+            disk.fill()                                   # what the dead browser had given back is taken at once
+            pg = ph.start(); still, said2 = view(pg), ph.said()
+            if not ph.up: note('together', label, 'with the disk still full the game does not start', ph.errs[:3])
+            kept = [d for d in lost(before, still) if not between(d[1], d[2], shown_at(shown, d[0]))]
+            if kept and not said2 and act != 'new game': note('together', label, 'restarted on the full disk: earlier progress is not shown and nothing is said', [{'at': p_, 'had': x, 'now': y} for p_, x, y in kept[:5]])
+            ph.die(); disk.free()
+        pg = ph.start(); v = view(pg)
+        info = pg.evaluate("({ readOnly: !!SaveStore.readOnly, canWrite: TabLock.canWrite() })")
+        missing = lost(shown, v)
+        older = [d for d in lost(before, v) if not between(d[1], d[2], shown_at(shown, d[0]))] if act != 'new game' else []
+        if missing and not told: note('together', label, 'what was shown is gone, and the player was not told', [{'at': p_, 'shown': x, 'now': y} for p_, x, y in missing[:6]])
+        if older: note('together', label, 'progress from before the trouble is gone', [{'at': p_, 'had': x, 'now': y} for p_, x, y in older[:6]])
+        if act == 'new game' and missing and lost(before, v): note('together', label, 'neither the old tour nor the new one: a mixture', [{'at': p_, 'new': x, 'now': y} for p_, x, y in missing[:6]])
+        if info['readOnly'] or not info['canWrite'] or not ph.up: note('together', label, 'the fresh start cannot save', info)
+        if ph.errs: note('together', label, 'errors on the fresh start', ph.errs[:3])
+        if not ok: note('together', label, 'it could not be played', None)
+        print('together:', label, '| copy', vault, '| told', told, '| kept', not missing, flush=True)
+        import re
+        checks['together_' + re.sub(r'\W+', '_', label)] = not any(f['family'] == 'together' and f['where'] == label for f in findings)
+        ph.die(); shutil.rmtree(ph.dir, ignore_errors=True); shutil.rmtree(ph.cache, ignore_errors=True)
+    disk.close()
+
+
+def shown_at(v, path):
+    for k in path.split('.'): v = v.get(k) if isinstance(v, dict) else None
+    return v
+
+
 with sync_playwright() as p:
     br = p.chromium.launch(args=GL)
     if 'kill' in FAMILIES: family_kill(br)
@@ -711,6 +846,7 @@ with sync_playwright() as p:
     if 'network' in FAMILIES: family_network(br)
     if 'crash' in FAMILIES: family_crash(br)
     br.close()
+    if 'together' in FAMILIES: family_together(p)
 
 checks['nothing_shown_is_lost'] = not findings
 json.dump({'checks': checks, 'stats': stats, 'findings': findings}, open(f'{OUT}/durability.json', 'w'), indent=1, ensure_ascii=False)

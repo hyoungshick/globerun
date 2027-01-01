@@ -4981,6 +4981,13 @@
 
     async function bootstrap() {
       if (!TabLock.prepareBoot()) return;   // only an activated owner with a current snapshot boots
+      if (SaveVault.pending()) {
+        const task = TourScope.task('page');
+        let again;
+        try { again = await task.until(SaveVault.recover()); }
+        catch (e) { if (TourScope.ended(e)) return; throw e; }   // another tab claimed the game meanwhile
+        if (again) { location.reload(); return; }                // localStorage had lost the last save
+      }
       SaveStore.notice();
       refreshStoredTourProgress(); // recover a split final-win save before the lobby or cloud sync
       await initWasmKernel();

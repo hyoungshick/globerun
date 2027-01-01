@@ -433,6 +433,179 @@
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
+    // The copy of the save that is known to be on the disk.
+    //
+    // localStorage answers from memory. The browser writes it to the disk later (Chromium: seconds, up to a
+    // minute when writes are frequent) and tells the page nothing when that fails, a full disk included. A value
+    // that was written and read back is therefore not yet safe: a game killed right after a win started again
+    // without the win. So every change of the save is followed by one record here that holds all of it, and a start
+    // that finds a newer record here than in localStorage puts it back first.
+    //
+    // The record is a file of the Cache storage, chosen by trial on a real full disk (2027-01; durability.py
+    // together): it reports a write that fails, a finished write survives the kill, and a failed one harms nothing
+    // else. IndexedDB does not pass: once a write has failed for lack of room, later ones report success and the
+    // next start of the browser drops them and the older records with them. Two files are written in turn, so the
+    // last good one is never the one being written.
+    //
+    // The order of two copies is the stamp SEQ, kept in localStorage beside the data and in the record. It grows
+    // with every batch of changes, by the clock but never backwards. SaveStore stays the only one who reads and
+    // writes values; this module knows nothing of what is in them.
+    const SaveVault = {
+      // Not globerun-...: the service worker deletes every cache of that name but its own.
+      BOX: 'hersoft-globerun-save', SEQ: 'globerun_vault_seq', DEADLINE: 4000,
+      // wait: start-up has not compared the copies yet, nothing may be written over the record.
+      // on: each change is copied.
+      // blind: the record could not be read (the disk is full): asked again until it can be.
+      // off: no answer, or a newer record found too late for this page.
+      // Without having seen the record nothing is stamped: this page may itself be the older copy, and a fresh
+      // stamp would make it win over the good record at the next start. That start joins the two instead.
+      state: typeof caches === 'undefined' || typeof Response === 'undefined' ? 'none' : 'wait',
+      _box: null, _turn: 0, _seq: 0, _dirty: false, _busy: false, _failed: 0, _slow: 0,
+
+      _file(n) { return '/__globerun-save/' + n; },
+      // The newer of the two records that are whole, or null. Throws if the storage cannot be read.
+      async _read() {
+        const task = TourScope.task('page');
+        this._box = this._box || await task.until(caches.open(this.BOX));
+        let best = null;
+        for (const n of [0, 1]) {
+          const file = await task.until(this._box.match(this._file(n)));
+          const text = file ? await task.until(file.text()) : '';
+          let found = null;
+          try { found = JSON.parse(text); } catch (e) {}
+          if (this._seqOf(found) > this._seqOf(best)) { best = found; this._turn = 1 - n; }
+        }
+        return best;
+      },
+      // True once the record is a file on the disk. Nothing is awaited before the write itself starts: a game
+      // that has just stopped gets this far and no further.
+      async _write(record) {
+        const task = TourScope.task('page');
+        try {
+          await task.until(this._box.put(this._file(this._turn), new Response(JSON.stringify(record))));
+          this._turn = 1 - this._turn;
+          return true;
+        } catch (e) { return false; }
+      },
+
+      _stored() {
+        let n = 0;
+        try { n = Number(localStorage.getItem(this.SEQ)); } catch (e) {}
+        return this._usable(n) ? n : 0;
+      },
+      // A damaged stamp at the end of the number range could never be followed by a newer one.
+      _usable(n) { return Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER / 2; },
+      _stamp() {
+        try {
+          this._seq = Math.max(Date.now(), this._stored() + 1, this._seq + 1);
+          localStorage.setItem(this.SEQ, String(this._seq));
+        } catch (e) {}   // the record still carries the new stamp
+      },
+      // The whole save as it stands. The tab claim is no progress, and the backup is made again at every start.
+      _collect() {
+        const data = {};
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('globerun_') && !this._skips(k)) data[k] = localStorage.getItem(k);
+        }
+        return data;
+      },
+      _skips(key) { return key === this.SEQ || key === TabLock.KEY || key === SaveStore.BACKUP; },
+
+      // SaveStore changed a stored value. All changes of one moment (a win writes some twenty) go into one record.
+      touch(key) {
+        if (this.state === 'none' || this._skips(key) || this._dirty) return;
+        this._dirty = true;
+        if (this.state === 'on') this._queue();
+      },
+      _queue() {
+        this._stamp();
+        // Not a TourScope callback on purpose: this is not game work, and the last save of a game that has
+        // just stopped (FrameGuard) must still reach the disk. Ownership is asked in _put.
+        queueMicrotask(() => this._put());
+      },
+      async _put() {
+        const task = TourScope.task('page');
+        while (this.state === 'on' && this._dirty && !this._busy && TabLock.canWrite()) {
+          let record;
+          try { record = { seq: this._seq, data: this._collect() }; } catch (e) { return; }
+          this._dirty = false; this._busy = true;
+          let ok = false;
+          try { ok = await task.until(this._write(record)); } catch (e) {}   // the page is over: another tab has the save
+          this._busy = false; this._slow = 0;
+          this._failed = ok ? 0 : this._failed + 1;
+          if (!ok) { this._dirty = true; return; }   // tried again by settled()
+        }                                            // and once more if the save changed meanwhile
+      },
+      // Whether what was saved is on the disk, asked every two seconds (CloudSave.update), which also tries a
+      // failed copy again. One failure may pass; two in a row, or a copy that hangs, is a save that does not work.
+      settled() {
+        if (this.state === 'blind') this._look();
+        else if (this.state !== 'on') return true;
+        else if (this._busy) this._slow++;
+        else this._put();
+        return this._failed < 2 && this._slow < 5;
+      },
+
+      // At start-up, once this tab owns the save: true if a newer copy was put back and the page must start over
+      // (the modules have already read the old values).
+      pending() { return this.state === 'wait'; },
+      async recover() {
+        const task = TourScope.task('page');
+        let found = null;
+        try { found = await task.until(this._read(), () => {}, { ms: this.DEADLINE, fallback: this }); }
+        catch (e) { if (TourScope.ended(e)) throw e; this._failed = 1; this.state = 'blind'; return false; }
+        if (found === this) { this.state = 'off'; return false; }   // no answer in time
+        this.state = 'on';
+        return this._compare(found);
+      },
+      _seqOf(found) { return found && this._usable(found.seq) && found.data && typeof found.data === 'object' ? found.seq : 0; },
+      async _look() {
+        if (this._busy) return;
+        const task = TourScope.task('page');
+        this._busy = true;
+        try {
+          const found = await task.until(this._read());
+          this._failed = 0;
+          if (this._seqOf(found) > this._stored()) this.state = 'off';
+          else { this.state = 'on'; this._busy = false; this._follow(found); }
+        } catch (e) { this._failed++; }
+        this._busy = false;
+      },
+      // The record is not newer than this page: from now on it follows the page.
+      _follow(found) {
+        this._seq = this._stored();
+        let same = false;
+        try { same = this._seqOf(found) === this._seq && JSON.stringify(found.data) === JSON.stringify(this._collect()); } catch (e) {}
+        if (same) { this._dirty = false; return; }
+        this._dirty = true;
+        this._queue();
+      },
+      _compare(found) {
+        if (!TabLock.canWrite()) { this.state = 'off'; return false; }
+        if (this._seqOf(found) <= this._stored() || this._tour(found.data) < this._tour(this._collect())) { this._follow(found); return false; }
+        if (this._restore(found)) return true;
+        // Half put back: nothing may be built on it or written over the good record. The next start tries again.
+        this.state = 'off';
+        SaveStore.recoveryFailed();
+        return false;
+      },
+      _tour(data) { try { return SaveStore.tourId(data[SaveStore.TOUR] ?? null); } catch (e) { return 0; } },
+      _restore(found) {
+        try {
+          const io = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: (k) => localStorage.removeItem(k) };
+          const here = this._collect(), same = this._tour(here) === this._tour(found.data);
+          for (const k of Object.keys(here)) if (!(k in found.data) && !(same && SaveStore.unites(k))) SaveStore._replace(io, k, null);
+          for (const [k, v] of Object.entries(found.data)) {
+            if (!k.startsWith('globerun_') || this._skips(k) || typeof v !== 'string') continue;
+            SaveStore._replace(io, k, same && SaveStore.unites(k) ? SaveStore.united(k, v, here[k]) : v);
+          }
+          SaveStore._replace(io, this.SEQ, String(found.seq));   // last: until then the record stays the newer one
+          return true;
+        } catch (e) { return false; }
+      }
+    };
+
     // -------------------------------------------------------------------------
     // SaveStore: the version of the saved game and its safety net, settled once at load,
     // before any module reads its data.
@@ -500,7 +673,8 @@
       //              cloud write may satisfy an explicit save even if its local cache failed.
       // Every key also says how a write that fails is tried again: one of the retry rules below, or
       // retryOwn naming the module that keeps and repeats it itself (Journey and TourStory queue their
-      // own, SaveStore journals a tour reset and its own records, TabLock claims again).
+      // own, SaveStore journals a tour reset and its own records, TabLock claims again,
+      // SaveVault stamps every batch anew).
       SCHEMA: {
         globerun_cleared_v7:       { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
         globerun_stars_v1:         { scope: 'tour', kind: 'json', newTour: 'remove', owner: 'progress', merge: 'union', retryEarned: true },
@@ -534,7 +708,8 @@
         globerun_save_v:           { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
         globerun_save_backup:      { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
         globerun_tour_reset_v1:    { scope: 'device', kind: 'text', retryOwn: 'SaveStore' },
-        globerun_tab_owner:        { scope: 'device', kind: 'text', retryOwn: 'TabLock' }
+        globerun_tab_owner:        { scope: 'device', kind: 'text', retryOwn: 'TabLock' },
+        globerun_vault_seq:        { scope: 'device', kind: 'text', retryOwn: 'SaveVault' }
       },
       // Shared persisted difficulty vocabulary for the mode record and final receipt.
       MODE_IDS: ['easy', 'normal', 'hard'],
@@ -835,11 +1010,20 @@
 
       _io() {
         const ls = localStorage;
-        return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) };
+        // Every change of the stored save goes through here, so this is where the copy on the disk learns of it.
+        return { get: (k) => ls.getItem(k), set: (k, v) => { ls.setItem(k, v); SaveVault.touch(k); }, remove: (k) => { ls.removeItem(k); SaveVault.touch(k); } };
       },
+      // Two copies of one tour: a key with a union join loses nothing of either.
+      unites(key) { return this.SCHEMA[key]?.merge === 'union'; },
+      united(key, newer, older) {
+        const read = (v) => { try { return JSON.parse(v); } catch (e) { return null; } };
+        return older == null || older === newer ? newer : JSON.stringify(this.join(key, read(newer), read(older)));
+      },
+      // The copy on the disk was newer and could not be put back in full.
+      recoveryFailed() { this._recoveryPending = this.readOnly = true; },
       // Game data: every globerun_ key except the tab claim, the backup and the version stamp.
       _keys() {
-        const out = [], skip = [TabLock.KEY, this.BACKUP, this.RESET, this.KEY];
+        const out = [], skip = [TabLock.KEY, this.BACKUP, this.RESET, this.KEY, SaveVault.SEQ];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k && k.startsWith('globerun_') && !skip.includes(k)) out.push(k);
@@ -1418,7 +1602,8 @@
         const now = performance.now();
         if (now >= this._localDue) {
           this._localDue = now + 2000;
-          SaveStore.health(this._flushLocal(true));
+          const saved = this._flushLocal(true);
+          SaveStore.health(SaveVault.settled() && saved);
         }
         if (this.pending && !this.writing && this.user && now >= this.dueT) this._write();
       },
