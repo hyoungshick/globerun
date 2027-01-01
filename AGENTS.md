@@ -36,7 +36,8 @@ mechanism. Do not add an exception to the test.
      meshes, textures or sounds for a run (it plays every stage kind three times and checks nothing piles up).
    - Run `durability.py` for anything that saves, loads a file, starts the game up or changes the game loop. It plays
      the real game while storage, files, a second tab or the game's own code fail, and compares what the player was
-     shown with what a fresh start shows (families: `kill torn storage dead boot garbage tabs network crash`).
+     shown with what a fresh start shows (families: `kill torn storage dead boot garbage tabs network crash together`).
+     `together` is the one that kills the real browser process on a real, full disk; `kill` only boots the values of an instant.
 5. A bug fix comes with a test that fails on `main` and passes with the fix.
 6. Fix the bug. Do not change game design, balance or visuals beyond what the fix needs.
 
@@ -395,15 +396,22 @@ cloud copy losing progress in a merge; an old tour's value read into a new tour.
 - Every key says in the schema how a write that fails is tried again: a retry rule (`retryEarned`, `retryLatest`,
   `retryLocal`, `retryText`) or `retryOwn` naming the module that repeats it itself. A key with neither is the bug
   where what the player was shown is gone after a restart.
+- `localStorage` answers from memory: a value written and read back can still be gone when the process is killed, and a
+  full disk is not reported. What is on the disk is known by `SaveVault` alone: every change made through SaveStore is
+  followed by one record of the whole save in two alternating Cache storage files (not IndexedDB, which loses them after
+  a full disk), and a start that finds that record newer puts it back before
+  the game is built. Do not take a read-back for saved, write stored values past `SaveStore._io`, or add a second copy.
 - Playing never waits for storage. What the player earns is held in memory and written again until it is on the
-  device; whether that works is known in one place, `SaveStore.health`, which tells the player once when saving
+  device; whether that works (SaveStore's writes and `SaveVault.settled`) is known in one place, `SaveStore.health`, which tells the player once when saving
   stops and once when it is back. Do not show a notice of your own for a failed write.
 
 Enforced by: "every storage key the game uses is declared once in the save schema", "structured saves are read and
 written only through SaveStore", "every stored value is written through SaveStore, never straight to localStorage",
 "every JSON key in the schema has a join", and the join laws "save joins: total,
 stable, and a damaged copy never costs a valid sibling" and "union saves: the same result in any order",
-"every storage key says how a failed write is tried again" and
+"every storage key says how a failed write is tried again",
+"a win the browser had not written to the disk is back after the process was killed", "an older or damaged record never
+replaces the save", "a full disk is told although localStorage reports success, and told again when saving is back" and
 "the player is told once when saving stops and once when it is back". To add a
 saved value, declare it, bind its join, and add two valid fixtures to the law test.
 

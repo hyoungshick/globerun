@@ -1039,7 +1039,8 @@ test('core progress boot does not admit invalid entries, and retains healthy sib
     const g = setup(new Map());
     const bad = g.run(`(() => {
       const out = [], own = { Journey: () => typeof Journey.flushPending, TourStory: () => typeof TourStory.flushPending,
-        SaveStore: () => typeof SaveStore.beginTour, TabLock: () => typeof TabLock.start };
+        SaveStore: () => typeof SaveStore.beginTour, TabLock: () => typeof TabLock.start,
+        SaveVault: () => typeof SaveVault.touch };
       for (const [key, d] of Object.entries(SaveStore.SCHEMA)) {
         const rules = ['retryEarned', 'retryLatest', 'retryLocal', 'retryText', 'retryOwn'].filter(r => d[r]);
         if (rules.length !== 1) out.push(key + ': ' + (rules.join('+') || 'no retry rule'));
@@ -2051,4 +2052,169 @@ test('tour text durability: recovered random destination is the one announced be
   d.run('localStorage.setItem = putNextCity');
   assert.equal(await d.run('CloudSave.flush()'), true);
   assert.equal(setup(local).run('firstOpenCity().id'), drawn);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// SaveVault. localStorage answers from memory: the browser may still lose what was written and read back
+// when the process is killed, and says nothing when the disk is full. The record in the Cache storage is the copy
+// that is known to be on the disk.
+// Its files. mode: 'ok', 'full' (every write fails), 'shut' (cannot be read either) or 'silent' (never answers).
+// record: the text of the newer file; setting it makes it the only one.
+const disk = () => ({ mode: 'ok', files: new Map(), puts: 0,
+  get record() { const seq = (t) => { try { return JSON.parse(t).seq || 0; } catch (e) { return 0; } };
+    return [...this.files.values()].sort((a, b) => seq(b) - seq(a))[0] ?? null; },
+  set record(t) { this.files.clear(); if (t !== null) this.files.set('/__globerun-save/0', t); } });
+function vaulted(local, d) {
+  const g = setup(local);
+  g.app.fakeDisk = d;
+  g.run(`globalThis.Response = class { constructor(t) { this.t = t; } async text() { return this.t; } };
+    { const D = app.fakeDisk, answer = (fail, fn) => D.mode === 'silent' ? new Promise(() => {}) : fail.includes(D.mode) ? Promise.reject(Error('disk')) : Promise.resolve(fn());
+      globalThis.caches = { open: () => answer(['shut'], () => ({
+        match: (k) => answer(['shut'], () => D.files.has(k) ? new Response(D.files.get(k)) : undefined),
+        put: (k, r) => { D.puts++; return answer(['shut', 'full'], () => { D.files.set(k, r.t); }); } })) }; }
+    globalThis.queueMicrotask ||= (fn) => Promise.resolve().then(fn);
+    SaveVault.state = 'wait'; TabLock.start();`);
+  return g;
+}
+const settle = () => new Promise((r) => setImmediate(r));
+const winCity = "app.clearedRegions['city-0'] = true; app.cityStars['city-0'] = 3; savePbRecords()";
+
+test('a win the browser had not written to the disk is back after the process was killed', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  assert.equal(await a.run('SaveVault.recover()'), false);
+  await settle();
+  const onDisk = new Map(local);                    // all that localStorage ever got to the disk
+  const puts = d.puts;
+  a.run(winCity); await settle();
+  assert.equal(d.puts, puts + 1, 'one record for all the writes of one moment');
+  const b = vaulted(onDisk, d);
+  assert.equal(b.run("!!app.clearedRegions['city-0']"), false);
+  assert.equal(await b.run('SaveVault.recover()'), true, 'the newer copy is put back and the page starts over');
+  const c = vaulted(onDisk, d);
+  assert.equal(c.run("app.clearedRegions['city-0'] === true && app.cityStars['city-0'] === 3"), true);
+  assert.equal(await c.run('SaveVault.recover()'), false, 'and only once');
+});
+test('an older or damaged record never replaces the save', async () => {
+  for (const record of [null, '5', '{}', '{"seq":1}', '{"seq":"9e15","data":{}}', '{"seq":9007199254740991,"data":{}}', '{"seq":1,"data":{"globerun_cleared_v7":"{}"}}']) {
+    const local = new Map(), d = disk(), a = vaulted(local, d);
+    await a.run('SaveVault.recover()'); a.run(winCity); await settle();
+    d.record = record;
+    const b = vaulted(local, d);
+    assert.equal(await b.run('SaveVault.recover()'), false, String(record));
+    await settle();
+    assert.equal(b.run("app.clearedRegions['city-0']"), true);
+    assert.equal(JSON.parse(JSON.parse(d.record).data.globerun_cleared_v7)['city-0'], true, 'the record is made good');
+  }
+});
+test('a full disk is told although localStorage reports success, and told again when saving is back', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  a.run("globalThis.said = []; CloudSave._toast = (m) => said.push(m); let clock = 0; performance = { now: () => clock };");
+  const tick = async () => { a.run('clock += 2100; CloudSave.update()'); await settle(); };
+  await a.run('SaveVault.recover()'); await settle(); await tick();
+  d.mode = 'full';
+  a.run(winCity); await settle();
+  assert.equal(JSON.parse(local.get('globerun_cleared_v7'))['city-0'], true, 'localStorage says it is saved');
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(a.run('said.length'), 1); assert.match(a.run('said[0]'), /저장하지 못하고/);
+  d.mode = 'ok';
+  for (let i = 0; i < 3; i++) await tick();
+  assert.equal(a.run('said.length'), 2); assert.match(a.run('said[1]'), /다시 저장/);
+  assert.equal(JSON.parse(JSON.parse(d.record).data.globerun_cleared_v7)['city-0'], true);
+});
+test('a database that never answers does not hold the start, and its old record does not beat newer progress later', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); await settle();
+  d.mode = 'silent';
+  const b = vaulted(local, d);
+  b.run('globalThis.deadline = null; setTimeout = (fn) => { deadline = fn; return 1; };');
+  const booting = b.run('SaveVault.recover()');
+  b.run('deadline()');
+  assert.equal(await booting, false);
+  assert.equal(b.run('SaveVault.state'), 'off');
+  b.run(winCity); await settle();
+  assert.equal(b.run('SaveVault.settled()'), true, 'no false alarm where the copy cannot be used');
+  d.mode = 'ok';
+  const c = vaulted(local, d);
+  assert.equal(await c.run('SaveVault.recover()'), false);
+  assert.equal(c.run("app.clearedRegions['city-0']"), true);
+});
+test('a newer copy that can only be put back in part is kept, and nothing is saved over it', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); await settle();
+  const onDisk = new Map(local);
+  a.run(winCity); await settle();
+  const good = d.record, b = vaulted(onDisk, d);
+  b.run("{ const put = localStorage.setItem; localStorage.setItem = (k, v) => { if (k === 'globerun_stars_v1') throw Error('full'); return put(k, v); }; }");
+  assert.equal(await b.run('SaveVault.recover()'), false);
+  assert.equal(b.run('SaveStore.readOnly && !TabLock.canWrite()'), true);
+  b.run(winCity); await settle();
+  assert.equal(d.record, good);
+  const c = vaulted(onDisk, d);
+  assert.equal(await c.run('SaveVault.recover()'), true, 'the next start puts it back');
+  assert.equal(JSON.parse(onDisk.get('globerun_stars_v1'))['city-0'], 3);
+});
+test('a tab that lost the save writes no copy, and a game that has stopped still does', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); await settle();
+  a.run(`${winCity}; FrameGuard.stuck = true;`); await settle();
+  assert.equal(JSON.parse(JSON.parse(d.record).data.globerun_cleared_v7)['city-0'], true);
+  const before = d.record;
+  a.run("FrameGuard.stuck = false; SaveVault._dirty = true");
+  local.set('globerun_tab_owner', JSON.stringify({ id: 'another', at: 1 }));
+  a.run('SaveVault._put()'); await settle();
+  assert.equal(d.record, before);
+});
+test('a start that cannot read the newer copy says so, and the next one has both: the copy and what was played since', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); await settle();
+  const onDisk = new Map(local);
+  a.run(winCity); await settle();
+  d.mode = 'shut';                                  // the phone is still full at the next start
+  const b = vaulted(onDisk, d);
+  b.run("globalThis.said = []; CloudSave._toast = (m) => said.push(m); let clock = 0; performance = { now: () => clock };");
+  assert.equal(await b.run('SaveVault.recover()'), false);
+  b.run("app.clearedRegions['city-1'] = true; app.cityStars['city-1'] = 2; savePbRecords()");
+  for (let i = 0; i < 3; i++) { b.run('clock += 2100; CloudSave.update()'); await settle(); }
+  assert.equal(b.run('said.length'), 1); assert.match(b.run('said[0]'), /저장하지 못하고/);
+  d.mode = 'ok';
+  b.run('clock += 2100; CloudSave.update()'); await settle();
+  assert.equal(b.run('SaveVault.state'), 'off', 'a page that is behind never writes over the newer copy');
+  const c = vaulted(onDisk, d);
+  assert.equal(await c.run('SaveVault.recover()'), true);
+  const e = vaulted(onDisk, d);
+  assert.equal(e.run("JSON.stringify([app.clearedRegions['city-0'], app.clearedRegions['city-1'], app.cityStars['city-0'], app.cityStars['city-1']])"), '[true,true,3,2]');
+});
+test('a copy from an older tour does not come back into a newer one', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); a.run(winCity); await settle();
+  const old = JSON.parse(d.record);
+  d.mode = 'shut';
+  const b = vaulted(local, d);
+  await b.run('SaveVault.recover()');
+  b.run('resetProgressForNewGame()');
+  d.mode = 'ok'; d.record = JSON.stringify({ seq: old.seq + 1e9, data: old.data });
+  const c = vaulted(local, d);
+  assert.equal(await c.run('SaveVault.recover()'), false);
+  assert.equal(c.run("!!app.clearedRegions['city-0']"), false);
+});
+test('the last good copy is never the one being written, and a cut-off file is no copy', async () => {
+  const local = new Map(), d = disk(), a = vaulted(local, d);
+  await a.run('SaveVault.recover()'); await settle();
+  const onDisk = new Map(local);
+  a.run(winCity); await settle();
+  assert.equal(d.files.size, 2);
+  const good = d.record, seq = JSON.parse(good).seq;
+  a.run("app.clearedRegions['city-1'] = true; savePbRecords()"); await settle();
+  const newest = [...d.files].find(([, t]) => JSON.parse(t).seq > seq);
+  assert.ok([...d.files.values()].includes(good), 'the copy before it is still there');
+  d.files.set(newest[0], newest[1].slice(0, -20));           // killed in the middle of writing it
+  const b = vaulted(onDisk, d);
+  assert.equal(await b.run('SaveVault.recover()'), true);
+  assert.equal(JSON.parse(onDisk.get('globerun_cleared_v7'))['city-0'], true);
+});
+test('the service worker does not delete the copy of the save when it clears old caches', () => {
+  const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), box = setup(new Map()).run('SaveVault.BOX');
+  const old = worker.match(/caches\.keys\(\)\)\.filter\(\(k\) => k\.startsWith\('([^']+)'\)/);
+  assert.ok(old, 'the worker clears caches by the start of their name');
+  assert.equal(box.startsWith(old[1]), false);
 });
