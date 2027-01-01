@@ -314,6 +314,7 @@ test('each admission condition stops exactly the entries that need it', () => {
     ['paused',      'app.paused = true',   [true,true,false,true,true]],
     ['mission card', 'ChaseBrief.open = true', [true,true,false,true,true]],
     ['graphics',    'GfxTrouble.lost = true', [false,false,false,true,true]],
+    ['fatal recovery', 'FrameGuard.stuck = true', [false,false,false,false,true]],
     ['hidden',      'document.hidden = true', [false,false,false,true,true]],
     ['app behind',  'Gate.nativeActive = false', [false,false,false,true,true]],
     ['not owner',   "TabLock.start(); localStorage.setItem('globerun_tab_owner', 'other')", [false,false,false,false,false]],

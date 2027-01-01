@@ -3323,14 +3323,6 @@
 
     function tick(nowMs) {
       requestAnimationFrame(tick);
-      // One admission for every frame (see Gate): this tab owns the game, the graphics are up,
-      // the page/app is in front (throttled background frames are dropped), and the scene still
-      // belongs to the current tour.
-      if (typeof Gate !== 'undefined' && !Gate.frame()) return;
-      if (typeof RunEnd !== 'undefined') RunEnd.tick();
-      // Driving sound plays only in frames that drive it (an engine never runs on into a podium or a menu).
-      if (SoundStudio.beginFrame) SoundStudio.beginFrame();
-      PerfHUD.beginTick(nowMs);
       FrameGuard.run(frameWork, nowMs);
     }
 
@@ -3344,7 +3336,7 @@
       LIMIT: 45, bad: 0, stuck: false,
       run(work, nowMs) {
         if (this.stuck) return;
-        try { work(nowMs); this.bad = 0; }
+        try { if (work(nowMs) !== false) this.bad = 0; }
         catch (e) {
           if (++this.bad === 1) console.error('[GlobeRun] a frame failed', e);
           if (this.bad >= this.LIMIT) this.fail(e);
@@ -3357,13 +3349,21 @@
         const quiet = (fn) => { try { fn(); } catch (err) {} };
         quiet(() => DrivingInput.reset());
         quiet(() => SoundStudio.setAway(true));
-        quiet(() => CloudSave.flush());
+        quiet(() => CloudSave.flush().catch(() => {}));
         quiet(() => GfxTrouble.show('stuck'));
       }
     };
 
-    // The work of one admitted frame (tick runs it through FrameGuard).
+    // The whole frame, including admission, is guarded. A denied frame is not a healthy frame.
     function frameWork(nowMs) {
+      // One admission for every frame (see Gate): this tab owns the game, the graphics are up,
+      // the page/app is in front (throttled background frames are dropped), and the scene still
+      // belongs to the current tour.
+      if (typeof Gate !== 'undefined' && !Gate.frame()) return false;
+      if (typeof RunEnd !== 'undefined') RunEnd.tick();
+      // Driving sound plays only in frames that drive it (an engine never runs on into a podium or a menu).
+      if (SoundStudio.beginFrame) SoundStudio.beginFrame();
+      PerfHUD.beginTick(nowMs);
       // A RAF timestamp may precede performance.now() recorded by a resume handler.
       // Never reverse time or count a suspended gap as played frames.
       const rawDt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
@@ -4930,7 +4930,7 @@
 
     // Shown when the 3D graphics cannot start, or stop while playing.
     const GfxTrouble = {
-      lost: false,
+      lost: false, kind: null,
       onLost(e) {
         e.preventDefault();
         if (this.lost) return;
@@ -4943,11 +4943,14 @@
         const now = performance.now();
         lastFrameMs = now;
         this.lost = false;
+        if (this.kind === 'stuck') return;  // a restored GPU cannot restart a failed game
         this.hide();
         // Resume only when the player is ready. Preserve an existing pause.
         if (app.mode === 'driving' && !app.paused) openOptionsModal();
       },
       show(kind) {
+        if (this.kind === 'stuck' && kind !== 'stuck') return;
+        this.kind = kind;
         // The recovery UI must still work if the browser denies storage.
         let savedLang = null;
         try { savedLang = localStorage.getItem('globerun_lang_v6'); } catch (e) {}

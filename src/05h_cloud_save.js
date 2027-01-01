@@ -404,6 +404,7 @@
       nativeActive: true,   // the Android app is in front (Capacitor appStateChange)
       // ---- conditions ----
       owner() { return typeof TabLock === 'undefined' || TabLock.check(); },
+      healthy() { return !(typeof FrameGuard !== 'undefined' && FrameGuard.stuck); },
       graphics() { return !(typeof GfxTrouble !== 'undefined' && GfxTrouble.lost); },
       foreground() { return !(typeof document !== 'undefined' && document.hidden) && this.nativeActive; },
       unpaused() { return !app.paused; },
@@ -413,7 +414,7 @@
       // left to unwind its load) by abandonStaleRun, which reports whether it was old.
       currentScene() { return typeof abandonStaleRun !== 'function' || !abandonStaleRun(); },
       // ---- entries ----
-      frame() { return this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
+      frame() { return this.healthy() && this.owner() && this.graphics() && this.foreground() && this.currentScene(); },
       interact() { return this.frame(); },   // same scene/foreground ownership; menus may be paused
       press() { return this.interact() && this.unpaused() && this.playInput(); },
       // All gameplay and menu click/press listeners use the same admission as
@@ -428,7 +429,7 @@
         if (typeof reason !== 'string' || reason.length < 12) throw new Error('Gate.ungated: give the reason');
         return fn;
       },
-      callback() { return this.owner(); },
+      callback() { return this.healthy() && this.owner(); },
       write() { return typeof TabLock === 'undefined' || TabLock.canWrite(); }
     };
 
